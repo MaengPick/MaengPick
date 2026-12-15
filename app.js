@@ -16,6 +16,13 @@
   const sheet = $('bottom-sheet');
   const sheetToggle = $('sheet-toggle');
   const sheetContent = $('sheet-content');
+  const sheetTitle = $('sheet-title');
+  const tabDistrict = $('tab-district');
+  const tabPlaceholder = $('tab-placeholder');
+  const placeholderTitle = $('placeholder-title');
+  const placeholderDescription = $('placeholder-description');
+  const placeholderIcon = $('placeholder-icon');
+  const navItems = [...document.querySelectorAll('.nav-item')];
 
   if (!window.L || !mapElement) {
     if (countText) countText.textContent = '지도 라이브러리를 불러오지 못했습니다.';
@@ -39,6 +46,8 @@
   let selectedLayer = null;
   let selectedId = null;
   let layerById = new Map();
+  let pinLayer = null;
+  let activeTab = 'district';
 
   const clean = (value) => String(value ?? '').replace(/\s+/g, ' ').trim();
   const props = (feature) => feature && feature.properties ? feature.properties : {};
@@ -152,6 +161,27 @@
     showDetail(null);
     if (updateMap) renderVisibleDistricts();
   }
+  function setActiveTab(tab) {
+    activeTab = tab;
+    const labels = { district:'학군지', school:'학교', academy:'학원과외', community:'커뮤니티', ai:'AI코디' };
+    const descriptions = { school:'학군지별 학교 정보를 확인하는 화면을 준비하고 있습니다.', academy:'주변 학원과 과외 정보를 확인하는 화면을 준비하고 있습니다.', community:'학군지별 소통 공간을 준비하고 있습니다.', ai:'학군지와 교육 정보를 바탕으로 한 AI 코디 기능을 준비하고 있습니다.' };
+    navItems.forEach(button => {
+      const active = button.dataset.tab === tab;
+      button.classList.toggle('active', active);
+      if (active) button.setAttribute('aria-current', 'page'); else button.removeAttribute('aria-current');
+    });
+    tabDistrict.hidden = tab !== 'district';
+    tabPlaceholder.hidden = tab === 'district';
+    sheetTitle.textContent = tab === 'district' ? '학군지 찾기' : labels[tab];
+    if (tab !== 'district') {
+      placeholderTitle.textContent = labels[tab];
+      placeholderDescription.textContent = descriptions[tab];
+      placeholderIcon.textContent = ({school:'▤',academy:'▧',community:'♡',ai:'✧'})[tab];
+      setSheetExpanded(true);
+    }
+  }
+  navItems.forEach(button => button.addEventListener('click', () => setActiveTab(button.dataset.tab)));
+
   function setSheetExpanded(expanded) {
     sheet.classList.toggle('collapsed', !expanded);
     sheetToggle.setAttribute('aria-expanded', String(expanded));
@@ -205,6 +235,26 @@
         }
       }).addTo(map);
 
+      // 학군별 핀: 각 실제 경계 도형의 bounds 중심에 표시한다.
+      // 전국 화면에서는 핀이 겹치지 않도록 확대했을 때만 노출한다.
+      pinLayer = L.layerGroup();
+      features.forEach(feature => {
+        const districtId = idOf(feature);
+        const boundary = layerById.get(districtId);
+        if (!boundary) return;
+        const center = boundary.getBounds().getCenter();
+        const icon = L.divIcon({ className:'district-pin-wrap', html:`<span class="district-pin"><span>⌖</span></span>`, iconSize:[30,36], iconAnchor:[15,34] });
+        const marker = L.marker(center, { icon, keyboard:true, title:nameOf(feature), riseOnHover:true });
+        marker.on('click', () => selectFeature(feature, boundary, true, true));
+        pinLayer.addLayer(marker);
+      });
+      function updatePinVisibility() {
+        if (map.getZoom() >= 9) { if (!map.hasLayer(pinLayer)) pinLayer.addTo(map); }
+        else if (map.hasLayer(pinLayer)) map.removeLayer(pinLayer);
+      }
+      map.on('zoomend', updatePinVisibility);
+      updatePinVisibility();
+
       regionSelect.innerHTML = '<option value="all">전국 전체</option>' + regions.map(v =>
         `<option value="${escapeHtml(v)}">${escapeHtml(v)}</option>`).join('');
       refreshOffices();
@@ -216,6 +266,7 @@
       console.info('학교군 데이터 로딩 완료', { featureCount:features.length, regionCount:regions.length, regions });
       // 모바일 최초 진입에서는 검색 패널을 열어두고, 사용자가 접을 수 있게 한다.
       setSheetExpanded(true);
+      setActiveTab('district');
       setTimeout(() => map.invalidateSize(), 150);
     } catch (error) {
       console.error('학교군 데이터 로딩 오류:', error);
