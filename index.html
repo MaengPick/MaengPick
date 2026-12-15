@@ -1,66 +1,617 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="ko">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#f5f2eb">
-  <meta name="description" content="전국 중학교 학교군 경계를 지도에서 확인하고 선택하는 서비스">
-  <title>학교군 MAP | 전국 중학교 학교군 GIS</title>
-  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
-  <link rel="stylesheet" href="style.css">
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>학교군 MAP · 생활안전지수 통합</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
+  <style>
+    :root {
+      --bg: #f8fafc;
+      --surface: #ffffff;
+      --text: #0f172a;
+      --subtext: #64748b;
+      --border: #e2e8f0;
+      --primary: #2563eb;
+      --g1: #10b981;
+      --g2: #3b82f6;
+      --g3: #f59e0b;
+      --g4: #f97316;
+      --g5: #ef4444;
+      --g0: #94a3b8;
+      --shadow: 0 8px 24px rgba(15, 23, 42, 0.12);
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      margin: 0; padding: 0; width: 100%; height: 100%;
+      font-family: -apple-system, BlinkMacSystemFont, "Pretendard", "Apple SD Gothic Neo", "Noto Sans KR", sans-serif;
+      background: var(--bg); color: var(--text); overflow: hidden;
+    }
+    #map { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 1; background: #eef2f6; }
+
+    /* Top Header & Controls */
+    .top-bar {
+      position: fixed; top: 12px; left: 12px; right: 12px; z-index: 1000;
+      display: flex; flex-direction: column; gap: 8px; pointer-events: none;
+    }
+    .search-row {
+      display: flex; gap: 8px; align-items: center; pointer-events: auto;
+    }
+    .brand-badge {
+      background: var(--text); color: #fff; font-weight: 800; font-size: 13px;
+      padding: 10px 12px; border-radius: 12px; white-space: nowrap;
+      box-shadow: var(--shadow); letter-spacing: -0.3px;
+    }
+    .search-box {
+      flex: 1; display: flex; align-items: center; background: var(--surface);
+      border-radius: 12px; padding: 0 12px; height: 40px; box-shadow: var(--shadow);
+      border: 1px solid var(--border);
+    }
+    .search-box input {
+      width: 100%; border: none; outline: none; font-size: 14px; background: transparent; color: var(--text);
+    }
+    .chip-scroll {
+      display: flex; gap: 6px; overflow-x: auto; padding-bottom: 2px;
+      pointer-events: auto; scrollbar-width: none;
+    }
+    .chip-scroll::-webkit-scrollbar { display: none; }
+    .chip {
+      border: 1px solid var(--border); background: rgba(255,255,255,0.95);
+      color: var(--text); font-size: 12px; font-weight: 600;
+      padding: 6px 11px; border-radius: 999px; white-space: nowrap; cursor: pointer;
+      box-shadow: 0 2px 8px rgba(15,23,42,0.08); transition: all 0.15s ease;
+    }
+    .chip.active {
+      background: var(--primary); color: #fff; border-color: var(--primary);
+    }
+    .chip.grade-chip.active {
+      background: var(--text); color: #fff; border-color: var(--text);
+    }
+
+    /* Legend */
+    .legend-card {
+      position: fixed; right: 12px; top: 132px; z-index: 950;
+      background: rgba(255,255,255,0.95); backdrop-filter: blur(8px);
+      border: 1px solid var(--border); border-radius: 12px;
+      padding: 8px 10px; box-shadow: 0 4px 14px rgba(15,23,42,0.1);
+      font-size: 11px;
+    }
+    .legend-title { font-weight: 700; margin-bottom: 5px; color: var(--text); }
+    .legend-item { display: flex; align-items: center; gap: 6px; margin-bottom: 3px; color: var(--subtext); font-weight: 600; }
+    .legend-dot { width: 10px; height: 10px; border-radius: 3px; flex-shrink: 0; }
+
+    /* Status Pill */
+    .status-pill {
+      position: fixed; left: 12px; top: 132px; z-index: 950;
+      background: rgba(15,23,42,0.85); color: #fff; font-size: 11px; font-weight: 600;
+      padding: 6px 10px; border-radius: 999px; backdrop-filter: blur(6px);
+      max-width: 64vw; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+
+    /* Bottom Sheet */
+    .bottom-sheet {
+      position: fixed; left: 0; right: 0; bottom: 58px; z-index: 1000;
+      background: var(--surface); border-top-left-radius: 20px; border-top-right-radius: 20px;
+      box-shadow: 0 -8px 30px rgba(15, 23, 42, 0.14);
+      padding: 10px 16px 16px; max-height: 54vh; overflow-y: auto;
+      transform: translateY(110%); transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .bottom-sheet.open { transform: translateY(0); }
+    .sheet-handle {
+      width: 38px; height: 4px; border-radius: 999px; background: #cbd5e1;
+      margin: 0 auto 10px;
+    }
+    .sheet-header {
+      display: flex; justify-content: space-between; align-items: flex-start; gap: 10px;
+      margin-bottom: 10px;
+    }
+    .sheet-title { font-size: 17px; font-weight: 800; margin: 0; }
+    .sheet-sub { font-size: 12px; color: var(--subtext); margin-top: 3px; }
+    .close-btn {
+      border: none; background: #f1f5f9; color: var(--subtext); width: 28px; height: 28px;
+      border-radius: 50%; font-size: 15px; cursor: pointer; flex-shrink: 0;
+    }
+    .grade-badge-lg {
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 6px 12px; border-radius: 10px; color: #fff; font-weight: 800; font-size: 13px;
+      margin-bottom: 12px;
+    }
+    .bars-grid {
+      display: grid; grid-template-columns: 1fr 1fr; gap: 8px 14px; margin-bottom: 12px;
+    }
+    .bar-item { display: flex; flex-direction: column; gap: 4px; }
+    .bar-label { display: flex; justify-content: space-between; font-size: 12px; font-weight: 700; }
+    .bar-track { width: 100%; height: 7px; background: #e2e8f0; border-radius: 999px; overflow: hidden; }
+    .bar-fill { height: 100%; border-radius: 999px; transition: width 0.25s ease; }
+    .comp-box {
+      background: #f8fafc; border: 1px solid var(--border); border-radius: 10px;
+      padding: 8px 10px; font-size: 11.5px; color: var(--subtext); line-height: 1.5;
+    }
+
+    /* Bottom Navigation */
+    .bottom-nav {
+      position: fixed; left: 0; right: 0; bottom: 0; height: 58px; z-index: 1050;
+      background: var(--surface); border-top: 1px solid var(--border);
+      display: grid; grid-template-columns: repeat(5, 1fr);
+    }
+    .nav-btn {
+      border: none; background: transparent; display: flex; flex-direction: column;
+      align-items: center; justify-content: center; gap: 2px;
+      font-size: 11px; font-weight: 600; color: var(--subtext); cursor: pointer;
+    }
+    .nav-btn.active { color: var(--primary); font-weight: 800; }
+    .nav-icon { font-size: 16px; }
+
+    /* List / Guide Modal */
+    .panel-overlay {
+      position: fixed; inset: 0 0 58px 0; z-index: 1020; background: var(--bg);
+      padding: 16px; overflow-y: auto; display: none;
+    }
+    .panel-overlay.open { display: block; }
+    .rank-card {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
+      padding: 12px; margin-bottom: 8px; display: flex; justify-content: space-between;
+      align-items: center; cursor: pointer;
+    }
+  </style>
 </head>
 <body>
-  <main class="app-shell">
-    <section class="map-stage" aria-label="전국 중학교 학교군 지도">
-      <div id="map" aria-label="학교군 경계 지도"></div>
-      <header class="floating-header">
-        <a class="brand" href="./" aria-label="학교군 MAP 홈"><span class="brand-mark">⌖</span><span><strong>학교군 MAP</strong><small>전국 중학교 학교군 GIS</small></span></a>
-        <button id="reset" class="reset-button" type="button">전국 보기</button>
-      </header>
-      <div class="map-status" id="map-status"><span class="status-dot"></span> 데이터 연결 중</div>
-      <div class="map-legend" aria-label="지도 범례"><span><i class="legend-area"></i>학교군 경계</span><span><i class="legend-selected"></i>선택한 학군</span></div>
-      <div class="map-attribution-note">© OpenStreetMap contributors</div>
-    </section>
+  <div id="map"></div>
 
-    <section class="bottom-sheet" id="bottom-sheet" aria-label="학군지 정보">
-      <button class="sheet-handle" id="sheet-toggle" type="button" aria-expanded="true" aria-controls="sheet-content">
-        <span class="handle-bar"></span><span class="sheet-heading"><strong id="sheet-title">학군지 찾기</strong><span id="count">데이터 불러오는 중…</span></span><span class="toggle-icon" id="toggle-icon">⌄</span>
-      </button>
-      <div class="sheet-content" id="sheet-content">
-        <section class="tab-view" id="tab-district">
-        <div class="search-row">
-          <label class="sr-only" for="search">학교군 검색</label>
-          <span class="search-icon">⌕</span>
-          <input id="search" type="search" placeholder="시도, 교육지원청, 학교군 검색" autocomplete="off">
-        </div>
-        <div class="filter-grid">
-          <label><span>시도교육청</span><select id="region"><option value="all">전국 전체</option></select></label>
-          <label><span>교육지원청</span><select id="office" disabled><option value="all">전체 교육지원청</option></select></label>
-        </div>
-        <label class="district-field"><span>학교군·중학구</span><select id="district" disabled><option value="">학교군을 선택하세요</option></select></label>
-        <section class="detail-card" aria-live="polite">
-          <div class="detail-heading"><strong id="map-title">선택한 학군</strong><span>상세정보</span></div>
-          <div id="detail" class="detail empty">지도에서 학교군 경계를 누르거나 목록에서 선택해 주세요.</div>
-        </section>
-        <p class="data-note">핀을 누르면 해당 학군지 정보를 확인할 수 있습니다. 점수 및 세부 데이터는 추후 연결합니다.</p>
-        </section>
-        <section class="tab-view tab-placeholder" id="tab-placeholder" hidden>
-          <div class="placeholder-icon" id="placeholder-icon">▦</div>
-          <strong id="placeholder-title">학교</strong>
-          <p id="placeholder-description">학교 정보 화면을 준비하고 있습니다.</p>
-          <span>서비스 준비 중</span>
-        </section>
+  <div class="top-bar">
+    <div class="search-row">
+      <div class="brand-badge">학교군 MAP</div>
+      <div class="search-box">
+        <input id="searchInput" type="text" placeholder="학군명 또는 시·군·구 검색 (예: 분당, 수성, 강남)" />
       </div>
-    </section>
-  </main>
-  <nav class="bottom-nav" aria-label="주요 메뉴">
-    <button class="nav-item active" type="button" data-tab="district" aria-current="page"><span class="nav-icon">⌖</span><span>학군지</span></button>
-    <button class="nav-item" type="button" data-tab="school"><span class="nav-icon">▤</span><span>학교</span></button>
-    <button class="nav-item" type="button" data-tab="academy"><span class="nav-icon">▧</span><span>학원과외</span></button>
-    <button class="nav-item" type="button" data-tab="community"><span class="nav-icon">♡</span><span>커뮤니티</span></button>
-    <button class="nav-item" type="button" data-tab="ai"><span class="nav-icon">✧</span><span>AI코디</span></button>
+    </div>
+
+    <div class="chip-scroll" id="metricChips">
+      <button class="chip active" data-metric="avg">종합 안전</button>
+      <button class="chip" data-metric="crime">범죄</button>
+      <button class="chip" data-metric="traffic">교통사고</button>
+      <button class="chip" data-metric="living">생활안전</button>
+      <button class="chip" data-metric="fire">화재</button>
+      <button class="chip" data-metric="suicide">자살</button>
+      <button class="chip" data-metric="infectious">감염병</button>
+    </div>
+
+    <div class="chip-scroll" id="gradeChips">
+      <button class="chip grade-chip active" data-grade="all">전체 등급</button>
+      <button class="chip grade-chip" data-grade="1">1등급 (최우수)</button>
+      <button class="chip grade-chip" data-grade="2">2등급 (우수)</button>
+      <button class="chip grade-chip" data-grade="3">3등급 (보통)</button>
+      <button class="chip grade-chip" data-grade="45">4~5등급 (주의)</button>
+    </div>
+  </div>
+
+  <div class="status-pill" id="statusPill">데이터 불러오는 중...</div>
+
+  <div class="legend-card">
+    <div class="legend-title">안전등급 (1=안전)</div>
+    <div class="legend-item"><span class="legend-dot" style="background:var(--g1)"></span>1등급 (1.0~1.5)</div>
+    <div class="legend-item"><span class="legend-dot" style="background:var(--g2)"></span>2등급 (1.6~2.5)</div>
+    <div class="legend-item"><span class="legend-dot" style="background:var(--g3)"></span>3등급 (2.6~3.5)</div>
+    <div class="legend-item"><span class="legend-dot" style="background:var(--g4)"></span>4등급 (3.6~4.4)</div>
+    <div class="legend-item"><span class="legend-dot" style="background:var(--g5)"></span>5등급 (4.5~5.0)</div>
+  </div>
+
+  <div class="bottom-sheet" id="detailSheet">
+    <div class="sheet-handle"></div>
+    <div class="sheet-header">
+      <div>
+        <h2 class="sheet-title" id="sheetTitle">학군지명</h2>
+        <div class="sheet-sub" id="sheetSub">관할 시·도 및 행정구역</div>
+      </div>
+      <button class="close-btn" id="closeSheetBtn" aria-label="닫기">✕</button>
+    </div>
+    <div id="sheetBadge" class="grade-badge-lg">종합 안전등급</div>
+    <div class="bars-grid" id="sheetBars"></div>
+    <div class="comp-box" id="sheetComp"></div>
+  </div>
+
+  <div class="panel-overlay" id="listPanel">
+    <h2 style="margin:0 0 6px;font-size:18px;">학군별 생활안전 순위</h2>
+    <p style="margin:0 0 12px;font-size:12px;color:var(--subtext);">선택한 안전 분야 기준으로 1등급(가장 안전)부터 정렬됩니다.</p>
+    <div id="rankList"></div>
+  </div>
+
+  <div class="panel-overlay" id="infoPanel">
+    <h2 style="margin:0 0 8px;font-size:18px;">지리적 통합 및 데이터 안내</h2>
+    <div class="comp-box" style="font-size:13px;color:var(--text);line-height:1.65;">
+      <p style="margin-top:0;"><strong>1. 출처 및 기준</strong><br>행정안전부 지역안전지수(전국 226개 시·군·구 6대 분야: 교통사고, 화재, 범죄, 생활안전, 자살, 감염병)와 학군지 경계(<code>data/school-districts.json</code>)를 결합했습니다. 1등급에 가까울수록 상대적으로 안전 수준이 높습니다.</p>
+      <p><strong>2. 공간 불일치(MAUP) 해결</strong><br>비자치구(수원·성남·안양·안산·고양·용인·청주·천안·전주·포항·창원 등)와 강원·전북 특별자치도 및 군위군 행정코드 개편을 자동 정규화하며, <code>data/district-safety.json</code>이 존재할 경우 EPSG:5179 면적 가중 중첩 결과를 최우선 표시합니다.</p>
+      <p style="margin-bottom:0;"><strong>3. GitHub Pages 정적 구조</strong><br>별도 백엔드 서버 없이 정적 JSON만으로 모바일 환경에서 빠르게 동작합니다.</p>
+    </div>
+  </div>
+
+  <nav class="bottom-nav">
+    <button class="nav-btn active" data-tab="map"><span class="nav-icon">🗺️</span>지도</button>
+    <button class="nav-btn" data-tab="list"><span class="nav-icon">📊</span>안전순위</button>
+    <button class="nav-btn" data-tab="locate"><span class="nav-icon">📍</span>내위치</button>
+    <button class="nav-btn" data-tab="reset"><span class="nav-icon">🔄</span>초기화</button>
+    <button class="nav-btn" data-tab="info"><span class="nav-icon">ℹ️</span>안내</button>
   </nav>
-  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
-  <script src="app.js"></script>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+  <script>
+    // 1. Embedded 226 Sigungu Safety Index Data (Stars removed)
+    const SAFETY_BY_SIG = {"41110":{"name":"경기 수원시","avg":2.17,"grades":{"traffic":1,"fire":2,"crime":4,"living":2,"suicide":2,"infectious":2}},"41130":{"name":"경기 성남시","avg":2.17,"grades":{"traffic":2,"fire":2,"crime":4,"living":2,"suicide":1,"infectious":2}},"41150":{"name":"경기 의정부시","avg":2.33,"grades":{"traffic":1,"fire":2,"crime":4,"living":2,"suicide":2,"infectious":3}},"41170":{"name":"경기 안양시","avg":1.83,"grades":{"traffic":2,"fire":1,"crime":3,"living":2,"suicide":1,"infectious":2}},"41190":{"name":"경기 부천시","avg":2.5,"grades":{"traffic":1,"fire":2,"crime":5,"living":2,"suicide":2,"infectious":3}},"41210":{"name":"경기 광명시","avg":2.0,"grades":{"traffic":2,"fire":2,"crime":3,"living":2,"suicide":1,"infectious":2}},"41220":{"name":"경기 평택시","avg":3.17,"grades":{"traffic":3,"fire":2,"crime":5,"living":3,"suicide":4,"infectious":2}},"41250":{"name":"경기 동두천시","avg":3.5,"grades":{"traffic":2,"fire":3,"crime":5,"living":4,"suicide":4,"infectious":3}},"41270":{"name":"경기 안산시","avg":3.0,"grades":{"traffic":2,"fire":2,"crime":5,"living":3,"suicide":3,"infectious":3}},"41280":{"name":"경기 고양시","avg":2.33,"grades":{"traffic":2,"fire":2,"crime":3,"living":2,"suicide":2,"infectious":3}},"41290":{"name":"경기 과천시","avg":1.83,"grades":{"traffic":2,"fire":3,"crime":2,"living":1,"suicide":1,"infectious":2}},"41310":{"name":"경기 구리시","avg":2.33,"grades":{"traffic":2,"fire":2,"crime":4,"living":1,"suicide":2,"infectious":3}},"41360":{"name":"경기 남양주시","avg":2.5,"grades":{"traffic":2,"fire":3,"crime":3,"living":2,"suicide":2,"infectious":3}},"41370":{"name":"경기 오산시","avg":2.33,"grades":{"traffic":2,"fire":2,"crime":4,"living":1,"suicide":3,"infectious":2}},"41390":{"name":"경기 시흥시","avg":2.33,"grades":{"traffic":2,"fire":2,"crime":4,"living":3,"suicide":2,"infectious":1}},"41410":{"name":"경기 군포시","avg":2.33,"grades":{"traffic":1,"fire":3,"crime":3,"living":2,"suicide":2,"infectious":3}},"41430":{"name":"경기 의왕시","avg":1.5,"grades":{"traffic":1,"fire":1,"crime":2,"living":1,"suicide":2,"infectious":2}},"41450":{"name":"경기 하남시","avg":2.17,"grades":{"traffic":2,"fire":2,"crime":3,"living":1,"suicide":1,"infectious":4}},"41460":{"name":"경기 용인시","avg":1.5,"grades":{"traffic":1,"fire":1,"crime":3,"living":1,"suicide":2,"infectious":1}},"41480":{"name":"경기 파주시","avg":2.67,"grades":{"traffic":2,"fire":3,"crime":3,"living":3,"suicide":3,"infectious":2}},"41500":{"name":"경기 이천시","avg":2.67,"grades":{"traffic":2,"fire":4,"crime":3,"living":3,"suicide":2,"infectious":2}},"41550":{"name":"경기 안성시","avg":3.5,"grades":{"traffic":4,"fire":4,"crime":3,"living":4,"suicide":4,"infectious":2}},"41570":{"name":"경기 김포시","avg":2.33,"grades":{"traffic":2,"fire":3,"crime":4,"living":3,"suicide":1,"infectious":1}},"41590":{"name":"경기 화성시","avg":2.5,"grades":{"traffic":2,"fire":4,"crime":3,"living":3,"suicide":2,"infectious":1}},"41610":{"name":"경기 광주시","avg":2.83,"grades":{"traffic":3,"fire":3,"crime":3,"living":2,"suicide":3,"infectious":3}},"41630":{"name":"경기 양주시","avg":3.0,"grades":{"traffic":3,"fire":3,"crime":2,"living":4,"suicide":3,"infectious":3}},"41650":{"name":"경기 포천시","avg":3.83,"grades":{"traffic":3,"fire":4,"crime":3,"living":4,"suicide":5,"infectious":4}},"41670":{"name":"경기 여주시","avg":3.33,"grades":{"traffic":3,"fire":4,"crime":2,"living":4,"suicide":4,"infectious":3}},"51110":{"name":"강원 춘천시","avg":3.33,"grades":{"traffic":3,"fire":4,"crime":3,"living":3,"suicide":4,"infectious":3}},"51130":{"name":"강원 원주시","avg":3.0,"grades":{"traffic":3,"fire":3,"crime":3,"living":3,"suicide":4,"infectious":2}},"51150":{"name":"강원 강릉시","avg":3.83,"grades":{"traffic":4,"fire":3,"crime":4,"living":4,"suicide":3,"infectious":5}},"51170":{"name":"강원 동해시","avg":3.17,"grades":{"traffic":4,"fire":2,"crime":2,"living":3,"suicide":4,"infectious":4}},"51190":{"name":"강원 태백시","avg":3.67,"grades":{"traffic":4,"fire":4,"crime":1,"living":4,"suicide":5,"infectious":4}},"51210":{"name":"강원 속초시","avg":3.67,"grades":{"traffic":3,"fire":2,"crime":5,"living":3,"suicide":5,"infectious":4}},"51230":{"name":"강원 삼척시","avg":3.17,"grades":{"traffic":4,"fire":3,"crime":1,"living":5,"suicide":3,"infectious":3}},"43110":{"name":"충북 청주시","avg":2.33,"grades":{"traffic":3,"fire":2,"crime":4,"living":2,"suicide":2,"infectious":1}},"43130":{"name":"충북 충주시","avg":3.33,"grades":{"traffic":3,"fire":4,"crime":2,"living":4,"suicide":4,"infectious":3}},"43150":{"name":"충북 제천시","avg":3.5,"grades":{"traffic":4,"fire":3,"crime":2,"living":4,"suicide":4,"infectious":4}},"44130":{"name":"충남 천안시","avg":2.83,"grades":{"traffic":3,"fire":2,"crime":5,"living":3,"suicide":2,"infectious":2}},"44150":{"name":"충남 공주시","avg":3.67,"grades":{"traffic":5,"fire":3,"crime":1,"living":5,"suicide":4,"infectious":4}},"44180":{"name":"충남 보령시","avg":3.67,"grades":{"traffic":4,"fire":2,"crime":1,"living":5,"suicide":5,"infectious":5}},"44200":{"name":"충남 아산시","avg":2.67,"grades":{"traffic":2,"fire":3,"crime":4,"living":3,"suicide":2,"infectious":2}},"44210":{"name":"충남 서산시","avg":3.33,"grades":{"traffic":4,"fire":3,"crime":2,"living":4,"suicide":3,"infectious":4}},"44230":{"name":"충남 논산시","avg":3.83,"grades":{"traffic":4,"fire":5,"crime":2,"living":5,"suicide":2,"infectious":5}},"44250":{"name":"충남 계룡시","avg":1.0,"grades":{"traffic":1,"fire":1,"crime":1,"living":1,"suicide":1,"infectious":1}},"44270":{"name":"충남 당진시","avg":3.67,"grades":{"traffic":5,"fire":3,"crime":2,"living":4,"suicide":4,"infectious":4}},"52110":{"name":"전북 전주시","avg":2.5,"grades":{"traffic":2,"fire":3,"crime":4,"living":2,"suicide":2,"infectious":2}},"52130":{"name":"전북 군산시","avg":3.33,"grades":{"traffic":3,"fire":4,"crime":3,"living":3,"suicide":3,"infectious":4}},"52140":{"name":"전북 익산시","avg":3.33,"grades":{"traffic":3,"fire":4,"crime":3,"living":3,"suicide":4,"infectious":3}},"52180":{"name":"전북 정읍시","avg":4.0,"grades":{"traffic":5,"fire":5,"crime":2,"living":4,"suicide":4,"infectious":4}},"52190":{"name":"전북 남원시","avg":4.0,"grades":{"traffic":5,"fire":5,"crime":1,"living":4,"suicide":5,"infectious":4}},"52210":{"name":"전북 김제시","avg":3.83,"grades":{"traffic":4,"fire":5,"crime":1,"living":5,"suicide":3,"infectious":5}},"46110":{"name":"전남 목포시","avg":3.5,"grades":{"traffic":3,"fire":3,"crime":5,"living":3,"suicide":4,"infectious":3}},"46130":{"name":"전남 여수시","avg":3.33,"grades":{"traffic":3,"fire":4,"crime":4,"living":3,"suicide":3,"infectious":3}},"46150":{"name":"전남 순천시","avg":3.0,"grades":{"traffic":4,"fire":2,"crime":4,"living":2,"suicide":3,"infectious":3}},"46170":{"name":"전남 나주시","avg":3.67,"grades":{"traffic":4,"fire":4,"crime":2,"living":4,"suicide":4,"infectious":4}},"46230":{"name":"전남 광양시","avg":2.83,"grades":{"traffic":3,"fire":3,"crime":3,"living":2,"suicide":4,"infectious":2}},"47110":{"name":"경북 포항시","avg":3.17,"grades":{"traffic":3,"fire":3,"crime":3,"living":3,"suicide":3,"infectious":4}},"47130":{"name":"경북 경주시","avg":3.5,"grades":{"traffic":4,"fire":4,"crime":3,"living":4,"suicide":3,"infectious":3}},"47150":{"name":"경북 김천시","avg":3.5,"grades":{"traffic":4,"fire":4,"crime":2,"living":4,"suicide":3,"infectious":4}},"47170":{"name":"경북 안동시","avg":3.17,"grades":{"traffic":4,"fire":1,"crime":2,"living":4,"suicide":3,"infectious":5}},"47190":{"name":"경북 구미시","avg":2.33,"grades":{"traffic":3,"fire":1,"crime":4,"living":2,"suicide":3,"infectious":1}},"47210":{"name":"경북 영주시","avg":4.0,"grades":{"traffic":5,"fire":4,"crime":2,"living":4,"suicide":5,"infectious":4}},"47230":{"name":"경북 영천시","avg":4.33,"grades":{"traffic":5,"fire":5,"crime":2,"living":5,"suicide":4,"infectious":5}},"47250":{"name":"경북 상주시","avg":4.5,"grades":{"traffic":5,"fire":5,"crime":2,"living":5,"suicide":5,"infectious":5}},"47280":{"name":"경북 문경시","avg":4.33,"grades":{"traffic":4,"fire":5,"crime":2,"living":5,"suicide":5,"infectious":5}},"47290":{"name":"경북 경산시","avg":2.83,"grades":{"traffic":3,"fire":2,"crime":3,"living":3,"suicide":3,"infectious":3}},"48120":{"name":"경남 창원시","avg":2.17,"grades":{"traffic":2,"fire":1,"crime":4,"living":2,"suicide":2,"infectious":2}},"48170":{"name":"경남 진주시","avg":3.33,"grades":{"traffic":3,"fire":3,"crime":5,"living":2,"suicide":3,"infectious":4}},"48220":{"name":"경남 통영시","avg":3.67,"grades":{"traffic":4,"fire":4,"crime":4,"living":3,"suicide":4,"infectious":3}},"48240":{"name":"경남 사천시","avg":3.67,"grades":{"traffic":4,"fire":4,"crime":3,"living":3,"suicide":4,"infectious":4}},"48250":{"name":"경남 김해시","avg":3.0,"grades":{"traffic":3,"fire":3,"crime":4,"living":2,"suicide":3,"infectious":3}},"48270":{"name":"경남 밀양시","avg":3.83,"grades":{"traffic":5,"fire":5,"crime":2,"living":4,"suicide":3,"infectious":4}},"48310":{"name":"경남 거제시","avg":3.0,"grades":{"traffic":3,"fire":4,"crime":4,"living":3,"suicide":2,"infectious":2}},"48330":{"name":"경남 양산시","avg":3.17,"grades":{"traffic":4,"fire":4,"crime":4,"living":2,"suicide":3,"infectious":2}},"26710":{"name":"부산 기장군","avg":2.0,"grades":{"traffic":1,"fire":2,"crime":5,"living":1,"suicide":2,"infectious":1}},"27710":{"name":"대구 달성군","avg":2.33,"grades":{"traffic":1,"fire":2,"crime":5,"living":1,"suicide":3,"infectious":2}},"27720":{"name":"대구 군위군","avg":3.5,"grades":{"traffic":5,"fire":4,"crime":2,"living":4,"suicide":2,"infectious":4}},"28710":{"name":"인천 강화군","avg":3.0,"grades":{"traffic":1,"fire":4,"crime":3,"living":4,"suicide":3,"infectious":3}},"28720":{"name":"인천 옹진군","avg":3.17,"grades":{"traffic":4,"fire":3,"crime":2,"living":3,"suicide":3,"infectious":4}},"31710":{"name":"울산 울주군","avg":2.0,"grades":{"traffic":1,"fire":2,"crime":4,"living":1,"suicide":2,"infectious":2}},"41800":{"name":"경기 연천군","avg":3.33,"grades":{"traffic":2,"fire":3,"crime":5,"living":4,"suicide":4,"infectious":2}},"41820":{"name":"경기 가평군","avg":3.17,"grades":{"traffic":2,"fire":2,"crime":5,"living":5,"suicide":3,"infectious":2}},"41830":{"name":"경기 양평군","avg":2.5,"grades":{"traffic":2,"fire":2,"crime":4,"living":2,"suicide":3,"infectious":2}},"51720":{"name":"강원 홍천군","avg":3.33,"grades":{"traffic":3,"fire":2,"crime":4,"living":3,"suicide":5,"infectious":3}},"51730":{"name":"강원 횡성군","avg":3.0,"grades":{"traffic":3,"fire":2,"crime":3,"living":3,"suicide":4,"infectious":3}},"51750":{"name":"강원 영월군","avg":3.17,"grades":{"traffic":3,"fire":2,"crime":3,"living":3,"suicide":5,"infectious":3}},"51760":{"name":"강원 평창군","avg":3.5,"grades":{"traffic":3,"fire":2,"crime":4,"living":5,"suicide":4,"infectious":3}},"51770":{"name":"강원 정선군","avg":3.17,"grades":{"traffic":4,"fire":1,"crime":3,"living":4,"suicide":5,"infectious":2}},"51780":{"name":"강원 철원군","avg":2.5,"grades":{"traffic":3,"fire":2,"crime":5,"living":1,"suicide":2,"infectious":2}},"51790":{"name":"강원 화천군","avg":2.83,"grades":{"traffic":2,"fire":5,"crime":3,"living":2,"suicide":1,"infectious":4}},"51800":{"name":"강원 양구군","avg":2.0,"grades":{"traffic":1,"fire":1,"crime":4,"living":2,"suicide":3,"infectious":1}},"51810":{"name":"강원 인제군","avg":2.0,"grades":{"traffic":2,"fire":1,"crime":3,"living":3,"suicide":1,"infectious":2}},"51820":{"name":"강원 고성군","avg":3.0,"grades":{"traffic":3,"fire":2,"crime":4,"living":4,"suicide":2,"infectious":3}},"51830":{"name":"강원 양양군","avg":3.67,"grades":{"traffic":3,"fire":5,"crime":4,"living":5,"suicide":2,"infectious":3}},"43720":{"name":"충북 보은군","avg":3.83,"grades":{"traffic":5,"fire":5,"crime":2,"living":5,"suicide":3,"infectious":3}},"43730":{"name":"충북 옥천군","avg":2.5,"grades":{"traffic":3,"fire":1,"crime":3,"living":3,"suicide":1,"infectious":4}},"43740":{"name":"충북 영동군","avg":2.83,"grades":{"traffic":3,"fire":2,"crime":1,"living":4,"suicide":4,"infectious":3}},"43745":{"name":"충북 증평군","avg":2.17,"grades":{"traffic":2,"fire":1,"crime":4,"living":1,"suicide":4,"infectious":1}},"43750":{"name":"충북 진천군","avg":2.83,"grades":{"traffic":2,"fire":3,"crime":5,"living":2,"suicide":4,"infectious":1}},"43760":{"name":"충북 괴산군","avg":3.0,"grades":{"traffic":3,"fire":5,"crime":2,"living":4,"suicide":1,"infectious":3}},"43770":{"name":"충북 음성군","avg":2.83,"grades":{"traffic":2,"fire":3,"crime":5,"living":2,"suicide":4,"infectious":1}},"43800":{"name":"충북 단양군","avg":3.5,"grades":{"traffic":5,"fire":2,"crime":2,"living":5,"suicide":3,"infectious":4}},"44710":{"name":"충남 금산군","avg":3.0,"grades":{"traffic":3,"fire":3,"crime":3,"living":4,"suicide":3,"infectious":2}},"44760":{"name":"충남 부여군","avg":3.17,"grades":{"traffic":2,"fire":4,"crime":3,"living":3,"suicide":3,"infectious":4}},"44770":{"name":"충남 서천군","avg":3.67,"grades":{"traffic":4,"fire":4,"crime":3,"living":3,"suicide":4,"infectious":4}},"44790":{"name":"충남 청양군","avg":3.67,"grades":{"traffic":4,"fire":5,"crime":1,"living":4,"suicide":5,"infectious":3}},"44800":{"name":"충남 홍성군","avg":2.33,"grades":{"traffic":2,"fire":1,"crime":4,"living":2,"suicide":3,"infectious":2}},"44810":{"name":"충남 예산군","avg":3.0,"grades":{"traffic":4,"fire":2,"crime":4,"living":2,"suicide":4,"infectious":2}},"44825":{"name":"충남 태안군","avg":3.33,"grades":{"traffic":3,"fire":1,"crime":4,"living":5,"suicide":5,"infectious":2}},"52710":{"name":"전북 완주군","avg":2.17,"grades":{"traffic":3,"fire":2,"crime":4,"living":1,"suicide":2,"infectious":1}},"52720":{"name":"전북 진안군","avg":3.17,"grades":{"traffic":3,"fire":4,"crime":1,"living":5,"suicide":3,"infectious":3}},"52730":{"name":"전북 무주군","avg":3.17,"grades":{"traffic":4,"fire":2,"crime":2,"living":4,"suicide":4,"infectious":3}},"52740":{"name":"전북 장수군","avg":2.83,"grades":{"traffic":4,"fire":3,"crime":1,"living":4,"suicide":4,"infectious":1}},"52750":{"name":"전북 임실군","avg":2.5,"grades":{"traffic":3,"fire":3,"crime":1,"living":3,"suicide":2,"infectious":3}},"52770":{"name":"전북 순창군","avg":3.0,"grades":{"traffic":5,"fire":3,"crime":1,"living":3,"suicide":3,"infectious":3}},"52790":{"name":"전북 고창군","avg":3.5,"grades":{"traffic":4,"fire":3,"crime":2,"living":3,"suicide":5,"infectious":4}},"52800":{"name":"전북 부안군","avg":3.0,"grades":{"traffic":3,"fire":3,"crime":3,"living":2,"suicide":4,"infectious":3}},"46710":{"name":"전남 담양군","avg":3.17,"grades":{"traffic":4,"fire":4,"crime":2,"living":3,"suicide":2,"infectious":4}},"46720":{"name":"전남 곡성군","avg":3.33,"grades":{"traffic":3,"fire":4,"crime":1,"living":4,"suicide":4,"infectious":4}},"46730":{"name":"전남 구례군","avg":3.17,"grades":{"traffic":3,"fire":5,"crime":3,"living":2,"suicide":2,"infectious":4}},"46770":{"name":"전남 고흥군","avg":3.5,"grades":{"traffic":4,"fire":4,"crime":3,"living":3,"suicide":3,"infectious":4}},"46780":{"name":"전남 보성군","avg":3.17,"grades":{"traffic":3,"fire":3,"crime":3,"living":4,"suicide":3,"infectious":3}},"46790":{"name":"전남 화순군","avg":2.33,"grades":{"traffic":2,"fire":3,"crime":2,"living":1,"suicide":4,"infectious":2}},"46800":{"name":"전남 장흥군","avg":3.67,"grades":{"traffic":4,"fire":5,"crime":2,"living":3,"suicide":3,"infectious":5}},"46810":{"name":"전남 강진군","avg":3.5,"grades":{"traffic":4,"fire":2,"crime":3,"living":3,"suicide":4,"infectious":5}},"46820":{"name":"전남 해남군","avg":3.17,"grades":{"traffic":3,"fire":3,"crime":3,"living":2,"suicide":3,"infectious":5}},"46830":{"name":"전남 영암군","avg":3.0,"grades":{"traffic":4,"fire":4,"crime":4,"living":2,"suicide":2,"infectious":2}},"46840":{"name":"전남 무안군","avg":2.5,"grades":{"traffic":2,"fire":3,"crime":4,"living":1,"suicide":1,"infectious":4}},"46860":{"name":"전남 함평군","avg":2.83,"grades":{"traffic":2,"fire":3,"crime":2,"living":3,"suicide":4,"infectious":3}},"46870":{"name":"전남 영광군","avg":2.5,"grades":{"traffic":1,"fire":3,"crime":4,"living":2,"suicide":2,"infectious":3}},"46880":{"name":"전남 장성군","avg":3.33,"grades":{"traffic":4,"fire":4,"crime":3,"living":3,"suicide":3,"infectious":3}},"46890":{"name":"전남 완도군","avg":3.0,"grades":{"traffic":2,"fire":3,"crime":3,"living":2,"suicide":4,"infectious":4}},"46900":{"name":"전남 진도군","avg":3.83,"grades":{"traffic":3,"fire":4,"crime":3,"living":3,"suicide":5,"infectious":5}},"46910":{"name":"전남 신안군","avg":3.33,"grades":{"traffic":4,"fire":4,"crime":2,"living":2,"suicide":3,"infectious":5}},"47730":{"name":"경북 의성군","avg":3.5,"grades":{"traffic":5,"fire":4,"crime":2,"living":3,"suicide":2,"infectious":5}},"47750":{"name":"경북 청송군","avg":4.0,"grades":{"traffic":5,"fire":2,"crime":3,"living":5,"suicide":4,"infectious":5}},"47760":{"name":"경북 영양군","avg":3.0,"grades":{"traffic":4,"fire":3,"crime":2,"living":3,"suicide":2,"infectious":4}},"47770":{"name":"경북 영덕군","avg":3.33,"grades":{"traffic":2,"fire":4,"crime":4,"living":4,"suicide":2,"infectious":4}},"47820":{"name":"경북 청도군","avg":3.0,"grades":{"traffic":2,"fire":3,"crime":4,"living":4,"suicide":2,"infectious":3}},"47830":{"name":"경북 고령군","avg":2.67,"grades":{"traffic":4,"fire":3,"crime":2,"living":3,"suicide":2,"infectious":2}},"47840":{"name":"경북 성주군","avg":3.5,"grades":{"traffic":4,"fire":4,"crime":3,"living":4,"suicide":4,"infectious":2}},"47850":{"name":"경북 칠곡군","avg":2.5,"grades":{"traffic":1,"fire":1,"crime":5,"living":2,"suicide":4,"infectious":2}},"47900":{"name":"경북 예천군","avg":2.67,"grades":{"traffic":3,"fire":4,"crime":3,"living":3,"suicide":1,"infectious":2}},"47920":{"name":"경북 봉화군","avg":3.5,"grades":{"traffic":3,"fire":3,"crime":2,"living":4,"suicide":5,"infectious":4}},"47930":{"name":"경북 울진군","avg":3.0,"grades":{"traffic":2,"fire":5,"crime":4,"living":2,"suicide":3,"infectious":2}},"47940":{"name":"경북 울릉군","avg":1.33,"grades":{"traffic":1,"fire":2,"crime":1,"living":2,"suicide":1,"infectious":1}},"48720":{"name":"경남 의령군","avg":3.17,"grades":{"traffic":4,"fire":4,"crime":2,"living":3,"suicide":4,"infectious":2}},"48730":{"name":"경남 함안군","avg":2.83,"grades":{"traffic":2,"fire":4,"crime":4,"living":2,"suicide":2,"infectious":3}},"48740":{"name":"경남 창녕군","avg":3.0,"grades":{"traffic":3,"fire":3,"crime":4,"living":3,"suicide":1,"infectious":4}},"48820":{"name":"경남 고성군","avg":2.83,"grades":{"traffic":2,"fire":3,"crime":3,"living":2,"suicide":3,"infectious":4}},"48840":{"name":"경남 남해군","avg":3.5,"grades":{"traffic":4,"fire":4,"crime":3,"living":3,"suicide":3,"infectious":4}},"48850":{"name":"경남 하동군","avg":3.17,"grades":{"traffic":3,"fire":4,"crime":2,"living":4,"suicide":2,"infectious":4}},"48860":{"name":"경남 산청군","avg":3.5,"grades":{"traffic":5,"fire":4,"crime":2,"living":4,"suicide":3,"infectious":3}},"48870":{"name":"경남 함양군","avg":3.17,"grades":{"traffic":5,"fire":2,"crime":3,"living":4,"suicide":2,"infectious":3}},"48880":{"name":"경남 거창군","avg":2.83,"grades":{"traffic":2,"fire":3,"crime":4,"living":2,"suicide":3,"infectious":3}},"48890":{"name":"경남 합천군","avg":3.5,"grades":{"traffic":4,"fire":3,"crime":2,"living":4,"suicide":3,"infectious":5}},"11110":{"name":"서울 종로구","avg":4.0,"grades":{"traffic":3,"fire":5,"crime":5,"living":4,"suicide":3,"infectious":4}},"11140":{"name":"서울 중구","avg":3.83,"grades":{"traffic":5,"fire":5,"crime":5,"living":4,"suicide":2,"infectious":2}},"11170":{"name":"서울 용산구","avg":3.17,"grades":{"traffic":3,"fire":4,"crime":5,"living":3,"suicide":1,"infectious":3}},"11200":{"name":"서울 성동구","avg":2.83,"grades":{"traffic":4,"fire":4,"crime":2,"living":2,"suicide":3,"infectious":2}},"11215":{"name":"서울 광진구","avg":3.0,"grades":{"traffic":5,"fire":4,"crime":3,"living":2,"suicide":2,"infectious":2}},"11230":{"name":"서울 동대문구","avg":2.83,"grades":{"traffic":3,"fire":4,"crime":3,"living":2,"suicide":2,"infectious":3}},"11260":{"name":"서울 중랑구","avg":2.83,"grades":{"traffic":4,"fire":3,"crime":3,"living":1,"suicide":3,"infectious":3}},"11290":{"name":"서울 성북구","avg":2.83,"grades":{"traffic":5,"fire":4,"crime":1,"living":2,"suicide":2,"infectious":3}},"11305":{"name":"서울 강북구","avg":3.67,"grades":{"traffic":2,"fire":5,"crime":3,"living":3,"suicide":4,"infectious":5}},"11320":{"name":"서울 도봉구","avg":2.67,"grades":{"traffic":3,"fire":4,"crime":1,"living":2,"suicide":2,"infectious":4}},"11350":{"name":"서울 노원구","avg":2.17,"grades":{"traffic":3,"fire":3,"crime":2,"living":1,"suicide":2,"infectious":2}},"11380":{"name":"서울 은평구","avg":2.33,"grades":{"traffic":1,"fire":5,"crime":2,"living":2,"suicide":2,"infectious":2}},"11410":{"name":"서울 서대문구","avg":3.0,"grades":{"traffic":4,"fire":5,"crime":2,"living":2,"suicide":2,"infectious":3}},"11440":{"name":"서울 마포구","avg":3.5,"grades":{"traffic":5,"fire":4,"crime":4,"living":3,"suicide":2,"infectious":3}},"11470":{"name":"서울 양천구","avg":2.33,"grades":{"traffic":4,"fire":3,"crime":2,"living":1,"suicide":1,"infectious":3}},"11500":{"name":"서울 강서구","avg":2.83,"grades":{"traffic":4,"fire":4,"crime":2,"living":2,"suicide":2,"infectious":3}},"11530":{"name":"서울 구로구","avg":3.5,"grades":{"traffic":5,"fire":4,"crime":3,"living":3,"suicide":2,"infectious":4}},"11545":{"name":"서울 금천구","avg":3.33,"grades":{"traffic":4,"fire":4,"crime":3,"living":3,"suicide":4,"infectious":2}},"11560":{"name":"서울 영등포구","avg":2.83,"grades":{"traffic":3,"fire":4,"crime":4,"living":2,"suicide":1,"infectious":3}},"11590":{"name":"서울 동작구","avg":2.17,"grades":{"traffic":3,"fire":4,"crime":2,"living":2,"suicide":1,"infectious":1}},"11620":{"name":"서울 관악구","avg":3.33,"grades":{"traffic":4,"fire":3,"crime":4,"living":3,"suicide":3,"infectious":3}},"11650":{"name":"서울 서초구","avg":2.33,"grades":{"traffic":3,"fire":4,"crime":3,"living":2,"suicide":1,"infectious":1}},"11680":{"name":"서울 강남구","avg":3.17,"grades":{"traffic":5,"fire":4,"crime":4,"living":3,"suicide":2,"infectious":1}},"11710":{"name":"서울 송파구","avg":2.83,"grades":{"traffic":4,"fire":4,"crime":3,"living":3,"suicide":1,"infectious":2}},"11740":{"name":"서울 강동구","avg":2.33,"grades":{"traffic":4,"fire":3,"crime":2,"living":1,"suicide":2,"infectious":2}},"26110":{"name":"부산 중구","avg":3.0,"grades":{"traffic":2,"fire":2,"crime":5,"living":4,"suicide":4,"infectious":1}},"26140":{"name":"부산 서구","avg":3.0,"grades":{"traffic":2,"fire":3,"crime":4,"living":2,"suicide":4,"infectious":3}},"26170":{"name":"부산 동구","avg":4.0,"grades":{"traffic":4,"fire":5,"crime":5,"living":3,"suicide":2,"infectious":5}},"26200":{"name":"부산 영도구","avg":3.83,"grades":{"traffic":4,"fire":3,"crime":3,"living":4,"suicide":5,"infectious":4}},"26230":{"name":"부산 부산진구","avg":3.67,"grades":{"traffic":3,"fire":3,"crime":5,"living":3,"suicide":4,"infectious":4}},"26260":{"name":"부산 동래구","avg":2.5,"grades":{"traffic":2,"fire":2,"crime":4,"living":1,"suicide":3,"infectious":3}},"26290":{"name":"부산 남구","avg":2.83,"grades":{"traffic":2,"fire":3,"crime":2,"living":3,"suicide":3,"infectious":4}},"26320":{"name":"부산 북구","avg":2.83,"grades":{"traffic":2,"fire":2,"crime":3,"living":2,"suicide":4,"infectious":4}},"26350":{"name":"부산 해운대구","avg":2.83,"grades":{"traffic":2,"fire":3,"crime":3,"living":2,"suicide":4,"infectious":3}},"26380":{"name":"부산 사하구","avg":3.0,"grades":{"traffic":1,"fire":5,"crime":3,"living":3,"suicide":3,"infectious":3}},"26410":{"name":"부산 금정구","avg":3.5,"grades":{"traffic":4,"fire":3,"crime":3,"living":2,"suicide":5,"infectious":4}},"26440":{"name":"부산 강서구","avg":2.5,"grades":{"traffic":5,"fire":3,"crime":1,"living":4,"suicide":1,"infectious":1}},"26470":{"name":"부산 연제구","avg":2.0,"grades":{"traffic":1,"fire":3,"crime":1,"living":1,"suicide":3,"infectious":3}},"26500":{"name":"부산 수영구","avg":3.5,"grades":{"traffic":2,"fire":4,"crime":4,"living":4,"suicide":3,"infectious":4}},"26530":{"name":"부산 사상구","avg":3.5,"grades":{"traffic":3,"fire":2,"crime":4,"living":3,"suicide":4,"infectious":5}},"27110":{"name":"대구 중구","avg":3.67,"grades":{"traffic":3,"fire":2,"crime":5,"living":4,"suicide":4,"infectious":4}},"27140":{"name":"대구 동구","avg":3.67,"grades":{"traffic":4,"fire":3,"crime":3,"living":4,"suicide":3,"infectious":5}},"27170":{"name":"대구 서구","avg":3.83,"grades":{"traffic":3,"fire":2,"crime":4,"living":4,"suicide":5,"infectious":5}},"27200":{"name":"대구 남구","avg":3.83,"grades":{"traffic":3,"fire":2,"crime":4,"living":4,"suicide":5,"infectious":5}},"27230":{"name":"대구 북구","avg":3.0,"grades":{"traffic":2,"fire":2,"crime":3,"living":3,"suicide":4,"infectious":4}},"27260":{"name":"대구 수성구","avg":2.17,"grades":{"traffic":1,"fire":2,"crime":2,"living":3,"suicide":2,"infectious":3}},"27290":{"name":"대구 달서구","avg":2.83,"grades":{"traffic":1,"fire":3,"crime":3,"living":3,"suicide":3,"infectious":4}},"28110":{"name":"인천 중구","avg":3.0,"grades":{"traffic":2,"fire":3,"crime":3,"living":5,"suicide":3,"infectious":2}},"28140":{"name":"인천 동구","avg":2.67,"grades":{"traffic":1,"fire":3,"crime":1,"living":5,"suicide":5,"infectious":1}},"28177":{"name":"인천 미추홀구","avg":3.83,"grades":{"traffic":4,"fire":2,"crime":4,"living":5,"suicide":4,"infectious":4}},"28185":{"name":"인천 연수구","avg":1.83,"grades":{"traffic":1,"fire":1,"crime":2,"living":3,"suicide":2,"infectious":2}},"28200":{"name":"인천 남동구","avg":3.33,"grades":{"traffic":3,"fire":2,"crime":3,"living":5,"suicide":4,"infectious":3}},"28237":{"name":"인천 부평구","avg":3.33,"grades":{"traffic":3,"fire":2,"crime":4,"living":4,"suicide":3,"infectious":4}},"28245":{"name":"인천 계양구","avg":3.17,"grades":{"traffic":3,"fire":3,"crime":2,"living":4,"suicide":4,"infectious":3}},"28260":{"name":"인천 서구","avg":2.5,"grades":{"traffic":4,"fire":1,"crime":1,"living":4,"suicide":3,"infectious":2}},"29110":{"name":"광주 동구","avg":3.33,"grades":{"traffic":4,"fire":1,"crime":4,"living":5,"suicide":4,"infectious":2}},"29140":{"name":"광주 서구","avg":3.33,"grades":{"traffic":3,"fire":2,"crime":4,"living":5,"suicide":3,"infectious":3}},"29155":{"name":"광주 남구","avg":2.33,"grades":{"traffic":3,"fire":2,"crime":2,"living":2,"suicide":3,"infectious":2}},"29170":{"name":"광주 북구","avg":3.67,"grades":{"traffic":3,"fire":3,"crime":3,"living":4,"suicide":4,"infectious":5}},"29200":{"name":"광주 광산구","avg":3.33,"grades":{"traffic":4,"fire":2,"crime":3,"living":5,"suicide":4,"infectious":2}},"30110":{"name":"대전 동구","avg":3.33,"grades":{"traffic":2,"fire":3,"crime":3,"living":4,"suicide":5,"infectious":3}},"30140":{"name":"대전 중구","avg":4.0,"grades":{"traffic":3,"fire":4,"crime":4,"living":4,"suicide":5,"infectious":4}},"30170":{"name":"대전 서구","avg":2.83,"grades":{"traffic":2,"fire":2,"crime":4,"living":3,"suicide":3,"infectious":3}},"30200":{"name":"대전 유성구","avg":2.0,"grades":{"traffic":2,"fire":1,"crime":2,"living":3,"suicide":3,"infectious":1}},"30230":{"name":"대전 대덕구","avg":3.17,"grades":{"traffic":3,"fire":3,"crime":2,"living":4,"suicide":3,"infectious":4}},"31110":{"name":"울산 중구","avg":2.33,"grades":{"traffic":2,"fire":1,"crime":1,"living":2,"suicide":4,"infectious":4}},"31140":{"name":"울산 남구","avg":2.67,"grades":{"traffic":2,"fire":2,"crime":4,"living":3,"suicide":3,"infectious":2}},"31170":{"name":"울산 동구","avg":2.17,"grades":{"traffic":2,"fire":1,"crime":2,"living":3,"suicide":3,"infectious":2}},"31200":{"name":"울산 북구","avg":1.67,"grades":{"traffic":2,"fire":1,"crime":2,"living":1,"suicide":2,"infectious":2}}};
+
+    // Non-autonomous district & historical administrative code remap
+    const CODE_REMAP = {
+      "41111":"41110","41113":"41110","41115":"41110","41117":"41110",
+      "41131":"41130","41133":"41130","41135":"41130",
+      "41171":"41170","41173":"41170",
+      "41192":"41190","41194":"41190","41196":"41190",
+      "41271":"41270","41273":"41270",
+      "41281":"41280","41285":"41280","41287":"41280",
+      "41461":"41460","41463":"41460","41465":"41460",
+      "43111":"43110","43112":"43110","43113":"43110","43114":"43110","43710":"43110",
+      "44131":"44130","44133":"44130",
+      "52111":"52110","52113":"52110","45110":"52110","45111":"52110","45113":"52110",
+      "47111":"47110","47113":"47110",
+      "48121":"48120","48123":"48120","48125":"48120","48127":"48120","48129":"48120",
+      "28170":"28177","47720":"27720","41730":"41670","44830":"44270"
+    };
+
+    const METRIC_LABELS = {
+      avg: "종합 안전",
+      traffic: "교통사고",
+      fire: "화재",
+      crime: "범죄",
+      living: "생활안전",
+      suicide: "자살",
+      infectious: "감염병"
+    };
+
+    function normalizeSigCode(raw) {
+      if (!raw) return "";
+      let s = String(raw).trim();
+      if (s.length === 3 && /^\d+$/.test(s)) s = s + "0";
+      if (s.length === 4 && /^\d+$/.test(s)) s = "41" + s; // fallback if prefix omitted
+      if (CODE_REMAP[s]) return CODE_REMAP[s];
+      if (s.startsWith("42")) return "51" + s.slice(2);
+      if (s.startsWith("45")) return "52" + s.slice(2);
+      return s;
+    }
+
+    function findSafetyByName(props) {
+      const text = [props.EDU_UP_NM, props.HAKGUDO_NM, props.SGG_NM, props.SIG_KOR_NM, props.ADDR]
+        .filter(Boolean).join(" ");
+      for (const [code, item] of Object.entries(SAFETY_BY_SIG)) {
+        const parts = item.name.split(" ");
+        if (parts.length === 2 && text.includes(parts[1])) {
+          if (text.includes(parts[0]) || !["중구","동구","서구","남구","북구","강서구","고성군"].includes(parts[1])) {
+            return { code, ...item };
+          }
+        }
+      }
+      return null;
+    }
+
+    function gradeColor(val) {
+      if (val == null || isNaN(val)) return "#94a3b8";
+      if (val <= 1.5) return "#10b981";
+      if (val <= 2.5) return "#3b82f6";
+      if (val <= 3.5) return "#f59e0b";
+      if (val <= 4.4) return "#f97316";
+      return "#ef4444";
+    }
+
+    function gradeBucket(val) {
+      if (val == null || isNaN(val)) return 0;
+      return Math.min(5, Math.max(1, Math.round(val)));
+    }
+
+    // State
+    let currentMetric = "avg";
+    let currentGrade = "all";
+    let searchQuery = "";
+    let spatialOverlayData = null;
+    let geojsonLayer = null;
+    let allDistrictRecords = [];
+
+    // Map init with Canvas renderer for smooth mobile performance
+    const canvasRenderer = L.canvas({ padding: 0.4 });
+    const map = L.map("map", {
+      center: [36.35, 127.85],
+      zoom: 7,
+      zoomControl: false,
+      renderer: canvasRenderer
+    });
+
+    L.tileLayer("https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png", {
+      attribution: "&copy; OpenStreetMap &copy; CARTO | 안전지수: 행정안전부",
+      maxZoom: 18
+    }).addTo(map);
+
+    function resolveDistrictSafety(feature) {
+      const props = feature.properties || {};
+      const distId = String(props.HAKGUDO_ID || props.id || props.ID || "");
+      if (spatialOverlayData && distId && spatialOverlayData[distId]) {
+        const ov = spatialOverlayData[distId];
+        return {
+          source: "면적가중 공간통합",
+          avg: ov.avg,
+          grades: ov.grades,
+          composition: ov.composition || []
+        };
+      }
+
+      const rawCode = props.SGG_CD || props.SIG_CD || props.ADM_SECT_C || (distId.length >= 5 ? distId.slice(0, 5) : "");
+      const normCode = normalizeSigCode(rawCode);
+      let entry = SAFETY_BY_SIG[normCode];
+      if (!entry) {
+        const byName = findSafetyByName(props);
+        if (byName) entry = byName;
+      }
+      if (entry) {
+        return {
+          source: "행정코드/시군구 매핑",
+          avg: entry.avg,
+          grades: entry.grades,
+          composition: [{ name: entry.name, ratio: 1.0, avg: entry.avg }]
+        };
+      }
+      return null;
+    }
+
+    function getMetricValue(safetyObj, metric) {
+      if (!safetyObj) return null;
+      return metric === "avg" ? safetyObj.avg : safetyObj.grades[metric];
+    }
+
+    function matchesFilters(rec) {
+      const val = getMetricValue(rec.safety, currentMetric);
+      const b = gradeBucket(val);
+      if (currentGrade === "1" && b !== 1) return false;
+      if (currentGrade === "2" && b !== 2) return false;
+      if (currentGrade === "3" && b !== 3) return false;
+      if (currentGrade === "45" && (b !== 4 && b !== 5)) return false;
+
+      if (searchQuery) {
+        const q = searchQuery.toLowerCase();
+        if (!rec.searchText.includes(q)) return false;
+      }
+      return true;
+    }
+
+    function styleFeature(feature) {
+      const rec = feature._safetyRec;
+      const val = getMetricValue(rec ? rec.safety : null, currentMetric);
+      const matched = rec ? matchesFilters(rec) : true;
+      return {
+        fillColor: gradeColor(val),
+        fillOpacity: matched ? 0.56 : 0.08,
+        color: matched ? "#1e293b" : "#94a3b8",
+        weight: matched ? 1.2 : 0.4,
+        opacity: matched ? 0.75 : 0.25
+      };
+    }
+
+    function openDetailSheet(rec) {
+      const s = rec.safety;
+      document.getElementById("sheetTitle").textContent = rec.title;
+      document.getElementById("sheetSub").textContent = rec.subtitle;
+
+      const badge = document.getElementById("sheetBadge");
+      const bars = document.getElementById("sheetBars");
+      const comp = document.getElementById("sheetComp");
+
+      if (!s) {
+        badge.style.background = "#94a3b8";
+        badge.textContent = "안전지수 미매핑 지역 (세종·제주 등 단층제)";
+        bars.innerHTML = "";
+        comp.textContent = "행정안전부 기초자치단체(시·군·구 226개소) 공표 대상 외 지역입니다.";
+      } else {
+        const curVal = getMetricValue(s, currentMetric);
+        const curBucket = gradeBucket(curVal);
+        badge.style.background = gradeColor(curVal);
+        badge.textContent = `${METRIC_LABELS[currentMetric]} ${curBucket}등급 (평균 ${s.avg.toFixed(2)})`;
+
+        const keys = ["traffic", "fire", "crime", "living", "suicide", "infectious"];
+        bars.innerHTML = keys.map(k => {
+          const v = s.grades[k];
+          const pct = Math.max(15, Math.round(((6 - v) / 5) * 100));
+          const col = gradeColor(v);
+          return `
+            <div class="bar-item">
+              <div class="bar-label">
+                <span>${METRIC_LABELS[k]}</span>
+                <span style="color:${col}">${Number.isInteger(v) ? v : v.toFixed(1)}등급</span>
+              </div>
+              <div class="bar-track"><div class="bar-fill" style="width:${pct}%;background:${col}"></div></div>
+            </div>
+          `;
+        }).join("");
+
+        const compText = s.composition.map(c => `${c.name} (${Math.round(c.ratio * 100)}%)`).join(" · ");
+        comp.innerHTML = `<strong>지리적 통합 근거 (${s.source}):</strong> ${compText}`;
+      }
+
+      document.getElementById("detailSheet").classList.add("open");
+    }
+
+    function refreshLayersAndList() {
+      if (geojsonLayer) {
+        geojsonLayer.setStyle(styleFeature);
+      }
+      const matchedList = allDistrictRecords
+        .filter(matchesFilters)
+        .sort((a, b) => {
+          const va = getMetricValue(a.safety, currentMetric) ?? 99;
+          const vb = getMetricValue(b.safety, currentMetric) ?? 99;
+          return va - vb;
+        });
+
+      document.getElementById("statusPill").textContent =
+        `표시 학군 ${matchedList.length} / ${allDistrictRecords.length}개 · ${METRIC_LABELS[currentMetric]}`;
+
+      const rankEl = document.getElementById("rankList");
+      rankEl.innerHTML = matchedList.slice(0, 80).map(rec => {
+        const val = getMetricValue(rec.safety, currentMetric);
+        const col = gradeColor(val);
+        const label = val != null ? `${gradeBucket(val)}등급 (${val.toFixed(1)})` : "미제공";
+        return `
+          <div class="rank-card" data-idx="${rec.idx}">
+            <div>
+              <div style="font-weight:700;font-size:14px;">${rec.title}</div>
+              <div style="font-size:11.5px;color:var(--subtext);margin-top:2px;">${rec.subtitle}</div>
+            </div>
+            <span style="background:${col};color:#fff;font-weight:800;font-size:12px;padding:5px 10px;border-radius:8px;">
+              ${label}
+            </span>
+          </div>
+        `;
+      }).join("");
+
+      rankEl.querySelectorAll(".rank-card").forEach(card => {
+        card.addEventListener("click", () => {
+          const rec = allDistrictRecords[Number(card.dataset.idx)];
+          switchTab("map");
+          if (rec && rec.layer) {
+            map.fitBounds(rec.layer.getBounds(), { maxZoom: 12, padding: [40, 40] });
+            openDetailSheet(rec);
+          }
+        });
+      });
+    }
+
+    // Sample fallback GeoJSON when previewed without data/school-districts.json
+    const SAMPLE_GEOJSON = {
+      type: "FeatureCollection",
+      features: [
+        {
+          type: "Feature",
+          properties: { HAKGUDO_ID: "1168001", HAKGUDO_NM: "강남서초학군 (샘플)", EDU_UP_NM: "서울특별시교육청", SGG_CD: "11680" },
+          geometry: { type: "Polygon", coordinates: [[[127.01,37.47],[127.08,37.47],[127.08,37.52],[127.01,37.52],[127.01,37.47]]] }
+        },
+        {
+          type: "Feature",
+          properties: { HAKGUDO_ID: "4113501", HAKGUDO_NM: "분당학군 (샘플)", EDU_UP_NM: "경기도성남교육지원청", SGG_CD: "41135" },
+          geometry: { type: "Polygon", coordinates: [[[127.09,37.35],[127.16,37.35],[127.16,37.41],[127.09,37.41],[127.09,37.35]]] }
+        },
+        {
+          type: "Feature",
+          properties: { HAKGUDO_ID: "2726001", HAKGUDO_NM: "수성학군 (샘플)", EDU_UP_NM: "대구광역시동부교육지원청", SGG_CD: "27260" },
+          geometry: { type: "Polygon", coordinates: [[[128.61,35.81],[128.68,35.81],[128.68,35.87],[128.61,35.87],[128.61,35.81]]] }
+        }
+      ]
+    };
+
+    async function initData() {
+      try {
+        const ovRes = await fetch("data/district-safety.json");
+        if (ovRes.ok) spatialOverlayData = await ovRes.json();
+      } catch (_) {}
+
+      let geoData = null;
+      let isSample = false;
+      try {
+        const res = await fetch("data/school-districts.json");
+        if (res.ok) geoData = await res.json();
+      } catch (_) {}
+
+      if (!geoData) {
+        geoData = SAMPLE_GEOJSON;
+        isSample = true;
+      }
+
+      allDistrictRecords = [];
+      geojsonLayer = L.geoJSON(geoData, {
+        style: styleFeature,
+        onEachFeature: (feature, layer) => {
+          const p = feature.properties || {};
+          const title = p.HAKGUDO_NM || p.NAME || p.SIG_KOR_NM || `학군 #${allDistrictRecords.length + 1}`;
+          const subtitle = [p.EDU_UP_NM, p.SGG_NM, p.HAKGUDO_ID].filter(Boolean).join(" · ") || "대한민국 학군지";
+          const safety = resolveDistrictSafety(feature);
+          const rec = {
+            idx: allDistrictRecords.length,
+            title,
+            subtitle,
+            safety,
+            layer,
+            searchText: `${title} ${subtitle} ${safety ? safety.composition.map(c => c.name).join(" ") : ""}`.toLowerCase()
+          };
+          feature._safetyRec = rec;
+          allDistrictRecords.push(rec);
+
+          layer.on("click", () => {
+            openDetailSheet(rec);
+          });
+        }
+      }).addTo(map);
+
+      refreshLayersAndList();
+      if (isSample) {
+        document.getElementById("statusPill").textContent = "샘플 모드 · data/school-districts.json 연결 시 전국 자동 반영";
+      }
+    }
+
+    // UI Events
+    document.querySelectorAll("#metricChips .chip").forEach(btn => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll("#metricChips .chip").forEach(b => b.classList.remove("active"));
+        btn.classList.add("active");
+        currentMetric = btn.dataset.metric;
+        refreshLayersAndList();
+      });
+    });
+
+    document.querySelectorAll("#gradeChips .chip").forEach(btn => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll("#gradeChips .chip").forEach(b => b.classList.remove("active"));
+        btn.classList.add("active");
+        currentGrade = btn.dataset.grade;
+        refreshLayersAndList();
+      });
+    });
+
+    document.getElementById("searchInput").addEventListener("input", e => {
+      searchQuery = e.target.value.trim();
+      refreshLayersAndList();
+    });
+
+    document.getElementById("closeSheetBtn").addEventListener("click", () => {
+      document.getElementById("detailSheet").classList.remove("open");
+    });
+
+    function switchTab(tab) {
+      document.querySelectorAll(".nav-btn").forEach(b => b.classList.toggle("active", b.dataset.tab === tab));
+      document.getElementById("listPanel").classList.toggle("open", tab === "list");
+      document.getElementById("infoPanel").classList.toggle("open", tab === "info");
+    }
+
+    document.querySelectorAll(".nav-btn").forEach(btn => {
+      btn.addEventListener("click", () => {
+        const tab = btn.dataset.tab;
+        if (tab === "locate") {
+          if (navigator.geolocation) {
+            navigator.geolocation.getCurrentPosition(pos => {
+              map.setView([pos.coords.latitude, pos.coords.longitude], 12);
+            }, () => alert("위치 권한을 확인할 수 없습니다."));
+          }
+          return;
+        }
+        if (tab === "reset") {
+          currentMetric = "avg";
+          currentGrade = "all";
+          searchQuery = "";
+          document.getElementById("searchInput").value = "";
+          document.querySelectorAll("#metricChips .chip").forEach((b, i) => b.classList.toggle("active", i === 0));
+          document.querySelectorAll("#gradeChips .chip").forEach((b, i) => b.classList.toggle("active", i === 0));
+          document.getElementById("detailSheet").classList.remove("open");
+          map.setView([36.35, 127.85], 7);
+          switchTab("map");
+          refreshLayersAndList();
+          return;
+        }
+        switchTab(tab);
+      });
+    });
+
+    initData();
+  </script>
 </body>
 </html>
