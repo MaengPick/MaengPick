@@ -25,9 +25,10 @@
 
   const map = L.map('map', { scrollWheelZoom: true, tap: true, zoomControl: true })
     .setView([36.3, 127.8], 7);
-  L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
+  // API 키가 필요 없는 OpenStreetMap 기본 타일을 사용한다.
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
     maxZoom: 19,
-    attribution: '&copy; OpenStreetMap contributors &copy; CARTO'
+    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
   }).addTo(map);
 
   const normalStyle = { color:'#8b806f', weight:1, opacity:.9, fillColor:'#e8dfce', fillOpacity:.40 };
@@ -81,21 +82,26 @@
     districtSelect.innerHTML = '<option value="">학교군을 선택하세요</option>' + filtered.map(f =>
       `<option value="${escapeHtml(idOf(f))}">${escapeHtml(nameOf(f))} · ${escapeHtml(officeOf(f))}</option>`).join('');
     districtSelect.disabled = filtered.length === 0;
-    if (selectedId && !filtered.some(f => idOf(f) === selectedId)) clearSelection(false);
-    else if (selectedId) districtSelect.value = selectedId;
+    // 필터는 목록만 좁힌다. 지도 경계와 현재 선택은 유지한다.
+    if (selectedId && filtered.some(f => idOf(f) === selectedId)) districtSelect.value = selectedId;
+    else districtSelect.value = '';
     countText.textContent = `${filtered.length.toLocaleString('ko-KR')}개 표시 / 전국 ${features.length.toLocaleString('ko-KR')}개`;
     renderVisibleDistricts();
   }
   function renderVisibleDistricts() {
+    // 중요: 시도/교육지원청 필터로 지도 레이어를 제거하지 않는다.
+    // 전국 모든 학군은 계속 보이고 클릭할 수 있으며 선택한 학군만 강조한다.
     if (!districtLayer) return;
-    const visible = new Set(filtered.map(idOf));
     districtLayer.eachLayer(layer => {
-      const show = visible.has(idOf(layer.feature));
-      if (show) {
-        layer.setStyle(idOf(layer.feature) === selectedId ? selectedStyle : normalStyle);
-        if (!map.hasLayer(layer)) layer.addTo(map);
-      } else if (map.hasLayer(layer)) map.removeLayer(layer);
+      layer.setStyle(idOf(layer.feature) === selectedId ? selectedStyle : normalStyle);
     });
+  }
+  function zoomToRows(rows, maxZoom = 10) {
+    const layers = rows.map(f => layerById.get(idOf(f))).filter(Boolean);
+    if (!layers.length) return;
+    const group = L.featureGroup(layers);
+    const bounds = group.getBounds();
+    if (bounds.isValid()) map.fitBounds(bounds, { padding:[28,28], maxZoom });
   }
   function showDetail(feature) {
     if (!feature) {
@@ -114,7 +120,21 @@
       <p class="detail-note">제공된 공간정보의 경계를 표시합니다. 학군 점수는 아직 연결되지 않았습니다.</p>`;
     mapTitle.textContent = nameOf(feature);
   }
-  function selectFeature(feature, layer, zoomTo) {
+  function selectFeature(feature, layer, zoomTo, syncFilters = false) {
+    if (syncFilters) {
+      // 지도에서 다른 지역 학군을 누르면 선택 목록의 시도/교육지원청도 해당 지역으로 맞춘다.
+      const region = regionOf(feature);
+      const office = officeOf(feature);
+      if (region && regionSelect.value !== region) {
+        regionSelect.value = region;
+        officeSelect.value = 'all';
+        refreshOffices();
+      }
+      if (office && officeSelect.value !== office) {
+        officeSelect.value = office;
+        refreshDistricts();
+      }
+    }
     if (selectedLayer) selectedLayer.setStyle(normalStyle);
     selectedId = idOf(feature);
     selectedLayer = layer || layerById.get(selectedId) || null;
@@ -138,9 +158,9 @@
   }
 
   sheetToggle.addEventListener('click', () => setSheetExpanded(sheet.classList.contains('collapsed')));
-  regionSelect.addEventListener('change', () => { clearSelection(false); officeSelect.value = 'all'; refreshOffices(); });
-  officeSelect.addEventListener('change', () => { clearSelection(false); refreshDistricts(); });
-  searchInput.addEventListener('input', () => { clearSelection(false); refreshDistricts(); });
+  regionSelect.addEventListener('change', () => { clearSelection(false); officeSelect.value = 'all'; refreshOffices(); zoomToRows(rowsForRegion(), 9); });
+  officeSelect.addEventListener('change', () => { clearSelection(false); refreshDistricts(); zoomToRows(rowsForOffice(), 11); });
+  searchInput.addEventListener('input', () => { refreshDistricts(); });
   districtSelect.addEventListener('change', () => {
     const feature = filtered.find(f => idOf(f) === districtSelect.value);
     if (!feature) { clearSelection(); return; }
@@ -178,7 +198,7 @@
         onEachFeature: (feature, layer) => {
           layerById.set(idOf(feature), layer);
           layer.on({
-            click: () => selectFeature(feature, layer, false),
+            click: () => selectFeature(feature, layer, false, true),
             mouseover: () => { if (idOf(feature) !== selectedId) layer.setStyle({ weight:2, color:'#6f6659', fillOpacity:.62 }); },
             mouseout: () => { if (idOf(feature) !== selectedId) layer.setStyle(normalStyle); }
           });
@@ -191,7 +211,7 @@
       showDetail(null);
       const bounds = districtLayer.getBounds();
       if (bounds.isValid()) map.fitBounds(bounds, { padding:[18,18] });
-      setStatus(`경계 데이터 연결 · ${features.length.toLocaleString('ko-KR')}개`, true);
+      setStatus(`전국 경계 표시 · ${features.length.toLocaleString('ko-KR')}개`, true);
       if (missingRegion) console.warn(`시도교육청 값이 없는 객체 ${missingRegion}개`);
       console.info('학교군 데이터 로딩 완료', { featureCount:features.length, regionCount:regions.length, regions });
       // 모바일 최초 진입에서는 검색 패널을 열어두고, 사용자가 접을 수 있게 한다.
