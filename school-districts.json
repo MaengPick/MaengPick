@@ -1,0 +1,137 @@
+{
+  "type": "FeatureCollection",
+  "metadata": {
+    "title": "학교군지-위험지수 매핑 샘플 데이터",
+    "description": "실제 전국 학교군 원본 및 위험지수 산출 데이터가 제공되지 않아 app.js 스키마에 맞춰 구성한 예시 매핑 데이터입니다.",
+    "isSampleData": true,
+    "generatedAt": "2026-12-15"
+  },
+  "features": [
+    {
+      "type": "Feature",
+      "properties": {
+        "HAKGUDO_ID": "11110-001",
+        "HAKGUDO_NM": "종로중학구",
+        "EDU_UP_NM": "서울특별시교육청",
+        "EDU_NM": "서울특별시남부교육지원청",
+        "HAKGUDO_GB": "중학구",
+        "BASE_DT": "2026-03-01",
+        "RISK_SCORE": 28.5,
+        "RISK_LEVEL": "낮음",
+        "RISK_SUMMARY": "보행·통학로 환경 양호 (예시 값)",
+        "RISK_UPDATED_DT": "2026-12-15"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              126.972,
+              37.57
+            ],
+            [
+              126.988,
+              37.57
+            ],
+            [
+              126.988,
+              37.583
+            ],
+            [
+              126.972,
+              37.583
+            ],
+            [
+              126.972,
+              37.57
+            ]
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "HAKGUDO_ID": "41590-001",
+        "HAKGUDO_NM": "오산중학구",
+        "EDU_UP_NM": "경기도교육청",
+        "EDU_NM": "경기도오산교육지원청",
+        "HAKGUDO_GB": "중학구",
+        "BASE_DT": "2026-03-01",
+        "RISK_SCORE": 46.0,
+        "RISK_LEVEL": "보통",
+        "RISK_SUMMARY": "주요 교차로 및 통학 시간대 혼잡도 보통 (예시 값)",
+        "RISK_UPDATED_DT": "2026-12-15"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              127.055,
+              37.14
+            ],
+            [
+              127.082,
+              37.14
+            ],
+            [
+              127.082,
+              37.162
+            ],
+            [
+              127.055,
+              37.162
+            ],
+            [
+              127.055,
+              37.14
+            ]
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "HAKGUDO_ID": "26440-001",
+        "HAKGUDO_NM": "해운대중학구",
+        "EDU_UP_NM": "부산광역시교육청",
+        "EDU_NM": "부산광역시해운대교육지원청",
+        "HAKGUDO_GB": "중학구",
+        "BASE_DT": "2026-03-01",
+        "RISK_SCORE": 64.2,
+        "RISK_LEVEL": "주의",
+        "RISK_SUMMARY": "차량 통행량 및 경사·횡단 구간 주의 필요 (예시 값)",
+        "RISK_UPDATED_DT": "2026-12-15"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              129.152,
+              35.158
+            ],
+            [
+              129.175,
+              35.158
+            ],
+            [
+              129.175,
+              35.176
+            ],
+            [
+              129.152,
+              35.176
+            ],
+            [
+              129.152,
+              35.158
+            ]
+          ]
+        ]
+      }
+    }
+  ]
+}
