@@ -12,86 +12,40 @@
 <body>
   <main class="app-shell">
     <section class="map-stage" aria-label="전국 중학교 학교군 지도">
-      <div id="map" role="region" aria-label="학교군 경계 지도"></div>
-
+      <div id="map" aria-label="학교군 경계 지도"></div>
       <header class="floating-header">
-        <a class="brand" href="./" aria-label="학교군 MAP 홈">
-          <span class="brand-mark" aria-hidden="true">⌖</span>
-          <span>
-            <strong>학교군 MAP</strong>
-            <small>전국 중학교 학교군 GIS</small>
-          </span>
-        </a>
+        <a class="brand" href="./" aria-label="학교군 MAP 홈"><span class="brand-mark">⌖</span><span><strong>학교군 MAP</strong><small>전국 중학교 학교군 GIS</small></span></a>
         <button id="reset" class="reset-button" type="button">전국 보기</button>
       </header>
-
-      <div class="map-status" id="map-status" role="status" aria-live="polite">
-        <span class="status-dot" aria-hidden="true"></span> 데이터 연결 중
-      </div>
-
-      <div class="map-legend" aria-label="지도 범례">
-        <span><i class="legend-area" aria-hidden="true"></i>학교군 경계</span>
-        <span><i class="legend-selected" aria-hidden="true"></i>선택한 학군</span>
-      </div>
-
-      <div class="map-attribution-note">&copy; OpenStreetMap contributors</div>
+      <div class="map-status" id="map-status"><span class="status-dot"></span> 데이터 연결 중</div>
+      <div class="map-legend" aria-label="지도 범례"><span><i class="legend-area"></i>학교군 경계</span><span><i class="legend-selected"></i>선택한 학군</span></div>
+      <div class="map-attribution-note">© OpenStreetMap contributors</div>
     </section>
 
     <section class="bottom-sheet" id="bottom-sheet" aria-label="학군지 정보">
       <button class="sheet-handle" id="sheet-toggle" type="button" aria-expanded="true" aria-controls="sheet-content">
-        <span class="handle-bar" aria-hidden="true"></span>
-        <span class="sheet-heading">
-          <strong id="sheet-title">학군지 찾기</strong>
-          <span id="count">데이터 불러오는 중…</span>
-        </span>
-        <span class="toggle-icon" id="toggle-icon" aria-hidden="true">⌄</span>
+        <span class="handle-bar"></span><span class="sheet-heading"><strong id="sheet-title">학군지 찾기</strong><span id="count">데이터 불러오는 중…</span></span><span class="toggle-icon" id="toggle-icon">⌄</span>
       </button>
-
       <div class="sheet-content" id="sheet-content">
-        <section class="tab-view" id="tab-district" aria-label="학군지 검색 및 상세">
-          <div class="search-row">
-            <label class="sr-only" for="search">학교군 검색</label>
-            <span class="search-icon" aria-hidden="true">⌕</span>
-            <input id="search" type="search" placeholder="시도, 교육지원청, 학교군 검색" autocomplete="off">
-          </div>
-
-          <div class="filter-grid">
-            <label for="region">
-              <span>시도교육청</span>
-              <select id="region">
-                <option value="all">전국 전체</option>
-              </select>
-            </label>
-            <label for="office">
-              <span>교육지원청</span>
-              <select id="office" disabled>
-                <option value="all">전체 교육지원청</option>
-              </select>
-            </label>
-          </div>
-
-          <label class="district-field" for="district">
-            <span>학교군·중학구</span>
-            <select id="district" disabled>
-              <option value="">학교군을 선택하세요</option>
-            </select>
-          </label>
-
-          <section class="detail-card" aria-label="선택한 학군 상세정보">
-            <div class="detail-heading">
-              <strong id="map-title">선택한 학군</strong>
-              <span>상세정보</span>
-            </div>
-            <div id="detail" class="detail empty" aria-live="polite">
-              지도에서 학교군 경계를 누르거나 목록에서 선택해 주세요.
-            </div>
-          </section>
-
-          <p class="data-note">핀을 누르면 해당 학군지 정보를 확인할 수 있습니다. 점수 및 세부 데이터는 추후 연결합니다.</p>
+        <section class="tab-view" id="tab-district">
+        <div class="search-row">
+          <label class="sr-only" for="search">학교군 검색</label>
+          <span class="search-icon">⌕</span>
+          <input id="search" type="search" placeholder="시도, 교육지원청, 학교군 검색" autocomplete="off">
+        </div>
+        <div class="filter-grid">
+          <label><span>시도교육청</span><select id="region"><option value="all">전국 전체</option></select></label>
+          <label><span>교육지원청</span><select id="office" disabled><option value="all">전체 교육지원청</option></select></label>
+        </div>
+        <label class="district-field"><span>학교군·중학구</span><select id="district" disabled><option value="">학교군을 선택하세요</option></select></label>
+        <section class="detail-card" aria-live="polite">
+          <div class="detail-heading"><strong id="map-title">선택한 학군</strong><span>상세정보</span></div>
+          <div id="detail" class="detail empty">지도에서 학교군 경계를 누르거나 목록에서 선택해 주세요.</div>
         </section>
-
-        <section class="tab-view tab-placeholder" id="tab-placeholder" aria-label="준비 중인 메뉴" hidden>
-          <div class="placeholder-icon" id="placeholder-icon" aria-hidden="true">▦</div>
+        <p class="data-note">핀을 누르면 해당 학군지 정보를 확인할 수 있습니다. 점수 및 세부 데이터는 추후 연결합니다.</p>
+        </section>
+        <section class="tab-view tab-placeholder" id="tab-placeholder" hidden>
+          <div class="placeholder-icon" id="placeholder-icon">▦</div>
           <strong id="placeholder-title">학교</strong>
           <p id="placeholder-description">학교 정보 화면을 준비하고 있습니다.</p>
           <span>서비스 준비 중</span>
@@ -99,31 +53,14 @@
       </div>
     </section>
   </main>
-
   <nav class="bottom-nav" aria-label="주요 메뉴">
-    <button class="nav-item active" type="button" data-tab="district" aria-current="page">
-      <span class="nav-icon" aria-hidden="true">⌖</span>
-      <span>학군지</span>
-    </button>
-    <button class="nav-item" type="button" data-tab="school">
-      <span class="nav-icon" aria-hidden="true">▤</span>
-      <span>학교</span>
-    </button>
-    <button class="nav-item" type="button" data-tab="academy">
-      <span class="nav-icon" aria-hidden="true">▧</span>
-      <span>학원과외</span>
-    </button>
-    <button class="nav-item" type="button" data-tab="community">
-      <span class="nav-icon" aria-hidden="true">♡</span>
-      <span>커뮤니티</span>
-    </button>
-    <button class="nav-item" type="button" data-tab="ai">
-      <span class="nav-icon" aria-hidden="true">✧</span>
-      <span>AI코디</span>
-    </button>
+    <button class="nav-item active" type="button" data-tab="district" aria-current="page"><span class="nav-icon">⌖</span><span>학군지</span></button>
+    <button class="nav-item" type="button" data-tab="school"><span class="nav-icon">▤</span><span>학교</span></button>
+    <button class="nav-item" type="button" data-tab="academy"><span class="nav-icon">▧</span><span>학원과외</span></button>
+    <button class="nav-item" type="button" data-tab="community"><span class="nav-icon">♡</span><span>커뮤니티</span></button>
+    <button class="nav-item" type="button" data-tab="ai"><span class="nav-icon">✧</span><span>AI코디</span></button>
   </nav>
-
-  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin="" defer></script>
-  <script src="app.js" defer></script>
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+  <script src="app.js"></script>
 </body>
 </html>
