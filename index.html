@@ -3,59 +3,47 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#f7f5ef">
+  <meta name="theme-color" content="#f5f2eb">
+  <meta name="description" content="전국 중학교 학교군 경계를 지도에서 확인하고 선택하는 서비스">
   <title>학교군 MAP | 전국 중학교 학교군 GIS</title>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <header class="topbar">
-    <a class="brand" href="#" aria-label="학교군 MAP 홈">
-      <span class="brand-mark">⌖</span>
-      <span class="brand-text"><strong>학교군 MAP</strong><small>전국 중학교 학교군 GIS</small></span>
-    </a>
-    <div class="header-right"><span class="status"><i></i>경계 데이터 연결</span></div>
-  </header>
-  <main class="layout">
-    <section class="map-panel" aria-label="전국 학교군 지도">
-      <div class="map-toolbar">
-        <div class="map-heading"><strong id="map-title">전국 학군 지도</strong><span>대한민국</span></div>
-        <button id="reset" type="button" class="reset-button"><span>↺</span> 전국 보기</button>
-      </div>
+  <main class="app-shell">
+    <section class="map-stage" aria-label="전국 중학교 학교군 지도">
       <div id="map" aria-label="학교군 경계 지도"></div>
-      <div class="map-legend">
-        <span class="legend-item"><i class="legend-normal"></i>일반 학군</span>
-        <span class="legend-item"><i class="legend-selected"></i>선택 학군</span>
-      </div>
-      <div class="map-caption">학군 영역을 선택하면 상세 정보를 확인할 수 있습니다.</div>
+      <header class="floating-header">
+        <a class="brand" href="./" aria-label="학교군 MAP 홈"><span class="brand-mark">⌖</span><span><strong>학교군 MAP</strong><small>전국 중학교 학교군 GIS</small></span></a>
+        <button id="reset" class="reset-button" type="button">전국 보기</button>
+      </header>
+      <div class="map-status" id="map-status"><span class="status-dot"></span> 데이터 연결 중</div>
+      <div class="map-legend" aria-label="지도 범례"><span><i class="legend-area"></i>학교군 경계</span><span><i class="legend-selected"></i>선택한 학군</span></div>
+      <div class="map-attribution-note">© OpenStreetMap · CARTO</div>
     </section>
-    <aside class="sidebar">
-      <div class="sidebar-header">
-        <p class="eyebrow">NATIONAL SCHOOL DISTRICT MAP</p>
-        <h1>우리 지역<br>학교군 찾기</h1>
-        <p class="intro">지역별 학교군·중학구 경계를 확인하고 원하는 학군을 선택해 보세요.</p>
+
+    <section class="bottom-sheet" id="bottom-sheet" aria-label="학교군 검색 및 정보">
+      <button class="sheet-handle" id="sheet-toggle" type="button" aria-expanded="true" aria-controls="sheet-content">
+        <span class="handle-bar"></span><span class="sheet-heading"><strong>지역·학교군 찾기</strong><span id="count">데이터 불러오는 중…</span></span><span class="toggle-icon" id="toggle-icon">⌄</span>
+      </button>
+      <div class="sheet-content" id="sheet-content">
+        <div class="search-row">
+          <label class="sr-only" for="search">학교군 검색</label>
+          <span class="search-icon">⌕</span>
+          <input id="search" type="search" placeholder="시도, 교육지원청, 학교군 검색" autocomplete="off">
+        </div>
+        <div class="filter-grid">
+          <label><span>시도교육청</span><select id="region"><option value="all">전국 전체</option></select></label>
+          <label><span>교육지원청</span><select id="office" disabled><option value="all">전체 교육지원청</option></select></label>
+        </div>
+        <label class="district-field"><span>학교군·중학구</span><select id="district" disabled><option value="">학교군을 선택하세요</option></select></label>
+        <section class="detail-card" aria-live="polite">
+          <div class="detail-heading"><strong id="map-title">선택한 학군</strong><span>상세정보</span></div>
+          <div id="detail" class="detail empty">지도에서 학교군 경계를 누르거나 목록에서 선택해 주세요.</div>
+        </section>
+        <p class="data-note">전국 중학교 학교군 공간정보를 표시합니다. 학군 점수는 검증된 점수 데이터 연결 후 반영합니다.</p>
       </div>
-      <div class="search-section">
-        <label class="field-label" for="search">학교군 검색</label>
-        <div class="search-wrap"><span aria-hidden="true">⌕</span><input id="search" type="search" placeholder="학군명 또는 학군 ID 검색" autocomplete="off"></div>
-        <p class="hint" id="count" aria-live="polite">데이터 불러오는 중…</p>
-      </div>
-      <div class="filter-section">
-        <div class="section-heading"><h2>지역 선택</h2><span>FILTER</span></div>
-        <label class="field-label" for="region">시도교육청</label>
-        <select id="region"><option value="all">전국 전체</option></select>
-        <label class="field-label" for="office">교육지원청</label>
-        <select id="office" disabled><option value="all">전체 교육지원청</option></select>
-        <label class="field-label" for="district">학교군·중학구</label>
-        <select id="district" disabled><option value="">학군을 선택하세요</option></select>
-      </div>
-      <div class="detail-section">
-        <div class="section-heading"><h2>선택한 학군</h2><span>DETAIL</span></div>
-        <section id="detail" class="detail empty" aria-live="polite">지도에서 학군을 누르거나 목록에서 선택하면 상세 정보가 표시됩니다.</section>
-      </div>
-      <div class="data-notice"><strong>데이터 안내</strong><p>전국 중학교 학교군 공간정보를 기반으로 학군 경계를 표시합니다. 학군별 점수 정보는 추후 연결할 예정입니다.</p></div>
-      <footer class="sidebar-footer">자료: 전국 중학교 학교군 공간정보<br>지도: © OpenStreetMap contributors · CARTO</footer>
-    </aside>
+    </section>
   </main>
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
   <script src="app.js"></script>

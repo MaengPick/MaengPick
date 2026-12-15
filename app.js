@@ -1,297 +1,209 @@
-// 학교군 MAP - GeoJSON 경계 표시 및 학군 선택
-// 데이터: data/school-districts.json (GeoJSON, EPSG:4326)
+/* 학교군 MAP: 전국 학교군 GeoJSON 지도 및 모바일 지도 중심 UI */
+(() => {
+  'use strict';
 
-const map = L.map('map', {
-  scrollWheelZoom: true,
-  tap: true
-}).setView([36.3, 127.8], 7);
+  const $ = (id) => document.getElementById(id);
+  const mapElement = $('map');
+  const regionSelect = $('region');
+  const officeSelect = $('office');
+  const districtSelect = $('district');
+  const searchInput = $('search');
+  const countText = $('count');
+  const detail = $('detail');
+  const mapTitle = $('map-title');
+  const resetButton = $('reset');
+  const statusText = $('map-status');
+  const sheet = $('bottom-sheet');
+  const sheetToggle = $('sheet-toggle');
+  const sheetContent = $('sheet-content');
 
-// 밝고 절제된 지도 바탕
-L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
-  maxZoom: 19,
-  attribution: '&copy; OpenStreetMap contributors &copy; CARTO'
-}).addTo(map);
-
-const regionSelect = document.getElementById('region');
-const officeSelect = document.getElementById('office');
-const districtSelect = document.getElementById('district');
-const searchInput = document.getElementById('search');
-const countText = document.getElementById('count');
-const detail = document.getElementById('detail');
-const mapTitle = document.getElementById('map-title');
-const resetButton = document.getElementById('reset');
-
-let features = [];
-let filtered = [];
-let districtLayer = null;
-let selectedLayer = null;
-let selectedId = null;
-
-const normalStyle = {
-  color: '#8b806f',
-  weight: 1,
-  opacity: 0.85,
-  fillColor: '#e8dfce',
-  fillOpacity: 0.48
-};
-
-const selectedStyle = {
-  color: '#8b4d2e',
-  weight: 2.5,
-  opacity: 1,
-  fillColor: '#d6a56f',
-  fillOpacity: 0.78
-};
-
-function props(feature) {
-  return feature.properties || {};
-}
-
-function field(feature, key) {
-  return props(feature)[key] ?? '';
-}
-
-function uniqueSorted(items) {
-  return [...new Set(items.filter(v => v !== '' && v != null))]
-    .sort((a, b) => String(a).localeCompare(String(b), 'ko'));
-}
-
-function escapeHtml(value) {
-  return String(value).replace(/[&<>"']/g, ch => ({
-    '&': '&amp;', '<': '&lt;', '>': '&gt;',
-    '"': '&quot;', "'": '&#39;'
-  })[ch]);
-}
-
-function idOf(feature) {
-  return String(field(feature, 'HAKGUDO_ID'));
-}
-
-function nameOf(feature) {
-  return String(field(feature, 'HAKGUDO_NM') || '이름 미상 학군');
-}
-
-function regionOf(feature) {
-  return String(field(feature, 'EDU_UP_NM') || '');
-}
-
-function officeOf(feature) {
-  return String(field(feature, 'EDU_NM') || '');
-}
-
-function featureStyle(feature) {
-  return idOf(feature) === selectedId ? selectedStyle : normalStyle;
-}
-
-function currentRegionRows() {
-  return features.filter(f =>
-    regionSelect.value === 'all' || regionOf(f) === regionSelect.value
-  );
-}
-
-function currentOfficeRows() {
-  return currentRegionRows().filter(f =>
-    officeSelect.value === 'all' || officeOf(f) === officeSelect.value
-  );
-}
-
-function refreshOffices() {
-  const offices = uniqueSorted(currentRegionRows().map(officeOf));
-  officeSelect.innerHTML =
-    '<option value="all">전체 교육지원청</option>' +
-    offices.map(v =>
-      `<option value="${escapeHtml(v)}">${escapeHtml(v)}</option>`
-    ).join('');
-  officeSelect.disabled = offices.length === 0;
-  refreshDistricts();
-}
-
-function refreshDistricts() {
-  const rows = currentOfficeRows();
-  const q = searchInput.value.trim().toLocaleLowerCase();
-  filtered = rows.filter(f =>
-    !q || [nameOf(f), officeOf(f), regionOf(f), idOf(f)]
-      .some(v => String(v).toLocaleLowerCase().includes(q))
-  );
-
-  districtSelect.innerHTML =
-    '<option value="">학군을 선택하세요</option>' +
-    filtered.map(f =>
-      `<option value="${escapeHtml(idOf(f))}">${escapeHtml(nameOf(f))}</option>`
-    ).join('');
-
-  districtSelect.disabled = filtered.length === 0;
-
-  if (selectedId && !filtered.some(f => idOf(f) === selectedId)) {
-    clearSelection(false);
-  } else if (selectedId) {
-    districtSelect.value = selectedId;
-  }
-
-  updateCount();
-  renderVisibleDistricts();
-}
-
-function applySearch() {
-  refreshDistricts();
-}
-
-function updateCount() {
-  countText.textContent =
-    `검색 결과 ${filtered.length.toLocaleString()}개 / 전체 ${features.length.toLocaleString()}개`;
-}
-
-function renderVisibleDistricts() {
-  if (!districtLayer) return;
-  const visibleIds = new Set(filtered.map(idOf));
-  districtLayer.eachLayer(layer => {
-    const id = idOf(layer.feature);
-    const visible = visibleIds.has(id);
-    if (visible) {
-      layer.setStyle(featureStyle(layer.feature));
-      layer.setStyle({ opacity: 1, fillOpacity: id === selectedId ? 0.78 : 0.48 });
-      if (!map.hasLayer(layer)) layer.addTo(map);
-    } else if (map.hasLayer(layer)) {
-      map.removeLayer(layer);
-    }
-  });
-}
-
-function showDetail(feature) {
-  if (!feature) {
-    detail.className = 'detail empty';
-    detail.textContent = '지도에서 학군을 누르거나 목록에서 선택하면 상세 정보가 표시됩니다.';
-    mapTitle.textContent =
-      regionSelect.value === 'all' ? '전국 학군 지도' : regionSelect.value;
+  if (!window.L || !mapElement) {
+    if (countText) countText.textContent = '지도 라이브러리를 불러오지 못했습니다.';
+    if (detail) detail.textContent = '인터넷 연결 후 새로고침해 주세요.';
     return;
   }
 
-  const p = props(feature);
-  detail.className = 'detail';
-  detail.innerHTML = `
-    <h3>${escapeHtml(nameOf(feature))}</h3>
-    <dl>
+  const map = L.map('map', { scrollWheelZoom: true, tap: true, zoomControl: true })
+    .setView([36.3, 127.8], 7);
+  L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
+    maxZoom: 19,
+    attribution: '&copy; OpenStreetMap contributors &copy; CARTO'
+  }).addTo(map);
+
+  const normalStyle = { color:'#8b806f', weight:1, opacity:.9, fillColor:'#e8dfce', fillOpacity:.40 };
+  const selectedStyle = { color:'#8b4d2e', weight:2.5, opacity:1, fillColor:'#d6a56f', fillOpacity:.78 };
+  let features = [];
+  let filtered = [];
+  let districtLayer = null;
+  let selectedLayer = null;
+  let selectedId = null;
+  let layerById = new Map();
+
+  const clean = (value) => String(value ?? '').replace(/\s+/g, ' ').trim();
+  const props = (feature) => feature && feature.properties ? feature.properties : {};
+  const field = (feature, key) => clean(props(feature)[key]);
+  const idOf = (feature) => field(feature, 'HAKGUDO_ID');
+  const nameOf = (feature) => field(feature, 'HAKGUDO_NM') || '이름 미상 학군';
+  // 데이터의 실제 필드명은 EDU_UP_NM이며, 구버전 별칭도 안전하게 지원한다.
+  const regionOf = (feature) => field(feature, 'EDU_UP_NM') || field(feature, '시도교육청명') || field(feature, '시도교육청');
+  const officeOf = (feature) => field(feature, 'EDU_NM') || field(feature, '교육지원청명') || field(feature, '교육지원청');
+  const uniqueSorted = (values) => [...new Set(values.map(clean).filter(Boolean))]
+    .sort((a,b) => a.localeCompare(b, 'ko'));
+  const escapeHtml = (value) => String(value).replace(/[&<>"']/g, ch => ({
+    '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'
+  })[ch]);
+  const setStatus = (message, good = true) => {
+    statusText.innerHTML = `<span class="status-dot" style="background:${good ? '#6e9a75' : '#bd765d'}"></span>${escapeHtml(message)}`;
+  };
+
+  function rowsForRegion() {
+    const selected = regionSelect.value;
+    return features.filter(f => selected === 'all' || regionOf(f) === selected);
+  }
+  function rowsForOffice() {
+    const selected = officeSelect.value;
+    return rowsForRegion().filter(f => selected === 'all' || officeOf(f) === selected);
+  }
+  function visibleFeatures() {
+    const q = clean(searchInput.value).toLocaleLowerCase('ko');
+    return rowsForOffice().filter(f => !q || [nameOf(f), officeOf(f), regionOf(f), idOf(f)]
+      .some(v => v.toLocaleLowerCase('ko').includes(q)));
+  }
+  function refreshOffices() {
+    const offices = uniqueSorted(rowsForRegion().map(officeOf));
+    officeSelect.innerHTML = '<option value="all">전체 교육지원청</option>' + offices.map(v =>
+      `<option value="${escapeHtml(v)}">${escapeHtml(v)}</option>`).join('');
+    officeSelect.disabled = offices.length === 0;
+    refreshDistricts();
+  }
+  function refreshDistricts() {
+    filtered = visibleFeatures();
+    districtSelect.innerHTML = '<option value="">학교군을 선택하세요</option>' + filtered.map(f =>
+      `<option value="${escapeHtml(idOf(f))}">${escapeHtml(nameOf(f))} · ${escapeHtml(officeOf(f))}</option>`).join('');
+    districtSelect.disabled = filtered.length === 0;
+    if (selectedId && !filtered.some(f => idOf(f) === selectedId)) clearSelection(false);
+    else if (selectedId) districtSelect.value = selectedId;
+    countText.textContent = `${filtered.length.toLocaleString('ko-KR')}개 표시 / 전국 ${features.length.toLocaleString('ko-KR')}개`;
+    renderVisibleDistricts();
+  }
+  function renderVisibleDistricts() {
+    if (!districtLayer) return;
+    const visible = new Set(filtered.map(idOf));
+    districtLayer.eachLayer(layer => {
+      const show = visible.has(idOf(layer.feature));
+      if (show) {
+        layer.setStyle(idOf(layer.feature) === selectedId ? selectedStyle : normalStyle);
+        if (!map.hasLayer(layer)) layer.addTo(map);
+      } else if (map.hasLayer(layer)) map.removeLayer(layer);
+    });
+  }
+  function showDetail(feature) {
+    if (!feature) {
+      detail.className = 'detail empty';
+      detail.textContent = '지도에서 학교군 경계를 누르거나 목록에서 선택해 주세요.';
+      mapTitle.textContent = regionSelect.value === 'all' ? '선택한 학군' : regionSelect.value;
+      return;
+    }
+    detail.className = 'detail';
+    detail.innerHTML = `<h3>${escapeHtml(nameOf(feature))}</h3><dl>
       <dt>시도교육청</dt><dd>${escapeHtml(regionOf(feature) || '-')}</dd>
       <dt>교육지원청</dt><dd>${escapeHtml(officeOf(feature) || '-')}</dd>
-      <dt>학군 ID</dt><dd>${escapeHtml(field(feature, 'HAKGUDO_ID') || '-')}</dd>
-      <dt>학군 구분</dt><dd>${escapeHtml(field(feature, 'HAKGUDO_GB') || '-')}</dd>
-      <dt>기준일</dt><dd>${escapeHtml(field(feature, 'BASE_DT') || '-')}</dd>
-    </dl>
-    <p class="detail-note">학군 경계는 제공된 공간정보를 기반으로 표시합니다. 학군 점수는 추후 데이터 연결 시 반영됩니다.</p>
-  `;
-  mapTitle.textContent = nameOf(feature);
-}
-
-function selectFeature(feature, layer, zoomTo = false) {
-  selectedId = idOf(feature);
-
-  if (selectedLayer && districtLayer) {
-    districtLayer.resetStyle(selectedLayer);
+      <dt>학군 ID</dt><dd>${escapeHtml(field(feature,'HAKGUDO_ID') || '-')}</dd>
+      <dt>학군 구분</dt><dd>${escapeHtml(field(feature,'HAKGUDO_GB') || '-')}</dd>
+      <dt>기준일</dt><dd>${escapeHtml(field(feature,'BASE_DT') || '-')}</dd></dl>
+      <p class="detail-note">제공된 공간정보의 경계를 표시합니다. 학군 점수는 아직 연결되지 않았습니다.</p>`;
+    mapTitle.textContent = nameOf(feature);
   }
-  selectedLayer = layer || null;
-
-  if (selectedLayer) selectedLayer.setStyle(selectedStyle);
-  districtSelect.value = selectedId;
-  showDetail(feature);
-
-  if (zoomTo && selectedLayer) {
-    map.fitBounds(selectedLayer.getBounds(), { padding: [24, 24], maxZoom: 13 });
+  function selectFeature(feature, layer, zoomTo) {
+    if (selectedLayer) selectedLayer.setStyle(normalStyle);
+    selectedId = idOf(feature);
+    selectedLayer = layer || layerById.get(selectedId) || null;
+    if (selectedLayer) selectedLayer.setStyle(selectedStyle);
+    districtSelect.value = selectedId;
+    showDetail(feature);
+    if (zoomTo && selectedLayer) map.fitBounds(selectedLayer.getBounds(), { padding:[30,30], maxZoom:13 });
+    if (window.matchMedia('(max-width: 799px)').matches && sheet.classList.contains('collapsed')) setSheetExpanded(true);
   }
-}
-
-function clearSelection(updateMap = true) {
-  selectedId = null;
-  if (selectedLayer && districtLayer) {
-    districtLayer.resetStyle(selectedLayer);
-  }
-  selectedLayer = null;
-  districtSelect.value = '';
-  showDetail(null);
-  if (updateMap) renderVisibleDistricts();
-}
-
-function onEachDistrict(feature, layer) {
-  layer.on({
-    click: () => {
-      selectFeature(feature, layer, false);
-    },
-    mouseover: () => {
-      if (idOf(feature) !== selectedId) {
-        layer.setStyle({ weight: 2, color: '#6f6659', fillOpacity: 0.68 });
-      }
-    },
-    mouseout: () => {
-      if (idOf(feature) !== selectedId && districtLayer) {
-        districtLayer.resetStyle(layer);
-      }
-    }
-  });
-}
-
-regionSelect.addEventListener('change', () => {
-  officeSelect.value = 'all';
-  clearSelection(false);
-  refreshOffices();
-});
-
-officeSelect.addEventListener('change', () => {
-  clearSelection(false);
-  refreshDistricts();
-});
-
-districtSelect.addEventListener('change', () => {
-  const feature = filtered.find(f => idOf(f) === districtSelect.value);
-  if (!feature) {
-    clearSelection();
-    return;
-  }
-  const layer = districtLayer.getLayers().find(l => idOf(l.feature) === idOf(feature));
-  if (layer && !map.hasLayer(layer)) layer.addTo(map);
-  selectFeature(feature, layer, true);
-});
-
-searchInput.addEventListener('input', applySearch);
-
-resetButton.addEventListener('click', () => {
-  regionSelect.value = 'all';
-  officeSelect.value = 'all';
-  searchInput.value = '';
-  clearSelection(false);
-  map.setView([36.3, 127.8], 7);
-  refreshOffices();
-});
-
-fetch('data/school-districts.json')
-  .then(response => {
-    if (!response.ok) throw new Error('학교군 경계 데이터 파일을 불러오지 못했습니다.');
-    return response.json();
-  })
-  .then(data => {
-    if (!data || data.type !== 'FeatureCollection' || !Array.isArray(data.features)) {
-      throw new Error('GeoJSON 형식이 올바르지 않습니다.');
-    }
-
-    features = data.features.filter(f => f && f.geometry && f.properties);
-    districtLayer = L.geoJSON(data, {
-      style: featureStyle,
-      onEachFeature: onEachDistrict
-    }).addTo(map);
-
-    regionSelect.innerHTML =
-      '<option value="all">전국 전체</option>' +
-      uniqueSorted(features.map(regionOf)).map(v =>
-        `<option value="${escapeHtml(v)}">${escapeHtml(v)}</option>`
-      ).join('');
-
-    refreshOffices();
+  function clearSelection(updateMap = true) {
+    if (selectedLayer) selectedLayer.setStyle(normalStyle);
+    selectedLayer = null;
+    selectedId = null;
+    districtSelect.value = '';
     showDetail(null);
+    if (updateMap) renderVisibleDistricts();
+  }
+  function setSheetExpanded(expanded) {
+    sheet.classList.toggle('collapsed', !expanded);
+    sheetToggle.setAttribute('aria-expanded', String(expanded));
+  }
 
-    const bounds = districtLayer.getBounds();
-    if (bounds.isValid()) map.fitBounds(bounds, { padding: [12, 12] });
-  })
-  .catch(error => {
-    countText.textContent = '데이터 로딩 오류';
-    detail.className = 'detail error';
-    detail.textContent = error.message;
-    console.error(error);
+  sheetToggle.addEventListener('click', () => setSheetExpanded(sheet.classList.contains('collapsed')));
+  regionSelect.addEventListener('change', () => { clearSelection(false); officeSelect.value = 'all'; refreshOffices(); });
+  officeSelect.addEventListener('change', () => { clearSelection(false); refreshDistricts(); });
+  searchInput.addEventListener('input', () => { clearSelection(false); refreshDistricts(); });
+  districtSelect.addEventListener('change', () => {
+    const feature = filtered.find(f => idOf(f) === districtSelect.value);
+    if (!feature) { clearSelection(); return; }
+    const layer = layerById.get(idOf(feature));
+    if (layer && !map.hasLayer(layer)) layer.addTo(map);
+    selectFeature(feature, layer, true);
   });
+  resetButton.addEventListener('click', () => {
+    regionSelect.value = 'all'; officeSelect.value = 'all'; searchInput.value = '';
+    clearSelection(false); refreshOffices();
+    const bounds = districtLayer && districtLayer.getBounds();
+    if (bounds && bounds.isValid()) map.fitBounds(bounds, { padding:[20,20] });
+  });
+
+  async function loadData() {
+    try {
+      // GitHub Pages의 /MaengPick/ 하위 경로에서도 안정적으로 데이터 URL을 계산한다.
+      const dataUrl = new URL('data/school-districts.json', document.baseURI);
+      const response = await fetch(dataUrl.href, { cache:'no-cache' });
+      if (!response.ok) throw new Error(`데이터 파일 요청 실패 (${response.status})`);
+      const data = await response.json();
+      if (!data || data.type !== 'FeatureCollection' || !Array.isArray(data.features))
+        throw new Error('GeoJSON FeatureCollection 형식이 아닙니다.');
+
+      features = data.features.filter(f => f && f.geometry && f.properties && idOf(f));
+      if (!features.length) throw new Error('유효한 학교군 데이터가 없습니다.');
+
+      const missingRegion = features.filter(f => !regionOf(f)).length;
+      const regions = uniqueSorted(features.map(regionOf));
+      if (!regions.length) throw new Error('시도교육청 정보(EDU_UP_NM)가 데이터에 없습니다.');
+
+      layerById = new Map();
+      districtLayer = L.geoJSON({ type:'FeatureCollection', features }, {
+        style: feature => idOf(feature) === selectedId ? selectedStyle : normalStyle,
+        onEachFeature: (feature, layer) => {
+          layerById.set(idOf(feature), layer);
+          layer.on({
+            click: () => selectFeature(feature, layer, false),
+            mouseover: () => { if (idOf(feature) !== selectedId) layer.setStyle({ weight:2, color:'#6f6659', fillOpacity:.62 }); },
+            mouseout: () => { if (idOf(feature) !== selectedId) layer.setStyle(normalStyle); }
+          });
+        }
+      }).addTo(map);
+
+      regionSelect.innerHTML = '<option value="all">전국 전체</option>' + regions.map(v =>
+        `<option value="${escapeHtml(v)}">${escapeHtml(v)}</option>`).join('');
+      refreshOffices();
+      showDetail(null);
+      const bounds = districtLayer.getBounds();
+      if (bounds.isValid()) map.fitBounds(bounds, { padding:[18,18] });
+      setStatus(`경계 데이터 연결 · ${features.length.toLocaleString('ko-KR')}개`, true);
+      if (missingRegion) console.warn(`시도교육청 값이 없는 객체 ${missingRegion}개`);
+      console.info('학교군 데이터 로딩 완료', { featureCount:features.length, regionCount:regions.length, regions });
+      // 모바일 최초 진입에서는 검색 패널을 열어두고, 사용자가 접을 수 있게 한다.
+      setSheetExpanded(true);
+      setTimeout(() => map.invalidateSize(), 150);
+    } catch (error) {
+      console.error('학교군 데이터 로딩 오류:', error);
+      countText.textContent = '데이터 로딩 오류';
+      detail.className = 'detail error';
+      detail.textContent = `${error.message} 새로고침 후에도 계속되면 개발자 도구 Console을 확인해 주세요.`;
+      setStatus('데이터 연결 오류', false);
+    }
+  }
+  loadData();
+})();
